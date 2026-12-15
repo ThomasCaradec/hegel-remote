@@ -6,6 +6,8 @@ Application macOS de barre de menus permettant de piloter un amplificateur Hegel
 
 **Modèles compatibles :** Hegel **H90**, **H95**, **H190**, **H190V** et **H390**.
 
+<img src="docs/screenshot.jpg" width="420" alt="Hegel Control dans la barre de menus macOS" />
+
 ## Fonctionnalités
 
 - **Barre de menus macOS (`Hegel Control.app`)** :
