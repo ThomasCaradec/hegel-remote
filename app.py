@@ -28,6 +28,7 @@ from hegel_ip_client import COMMANDS, HegelClient, HegelStateUpdate, parse_reply
 CONFIG_PATH = Path.home() / ".hegel_control.json"
 DEFAULT_PORT = 50001
 LOCAL_API_PORT = 50002
+VOLUME_REFRESH_INTERVAL = 20.0
 
 
 def _find_icon() -> Path:
@@ -182,8 +183,21 @@ class HegelBridge:
             self._send_async(command, expect_reply=expect_reply), self._loop
         )
 
-    async def _send_async(self, command: str, *, expect_reply: bool = True) -> None:
-        if self._client is None:
+    def refresh_volume(self) -> None:
+        """Query current amplifier volume if a connection is active."""
+        asyncio.run_coroutine_threadsafe(
+            self._send_async(COMMANDS["volume_query"], require_connected=True),
+            self._loop,
+        )
+
+    async def _send_async(
+        self,
+        command: str,
+        *,
+        expect_reply: bool = True,
+        require_connected: bool = False,
+    ) -> None:
+        if self._client is None or (require_connected and not self._client.is_connected()):
             return
         try:
             update = await self._client.send(
@@ -342,6 +356,8 @@ class HegelMenuApp(rumps.App):
             self.bridge.connect(cfg["host"], int(cfg.get("port", DEFAULT_PORT)))
         self._timer = rumps.Timer(self._refresh_ui, 0.5)
         self._timer.start()
+        self._volume_timer = rumps.Timer(self._poll_volume, VOLUME_REFRESH_INTERVAL)
+        self._volume_timer.start()
 
     def _make_ip_row_item(self, entry: dict[str, str], active: bool) -> rumps.MenuItem:
         ip = entry["ip"]
@@ -397,6 +413,11 @@ class HegelMenuApp(rumps.App):
             self.config_menu.add(
                 rumps.MenuItem("Vider l'historique", callback=self.on_clear_history)
             )
+
+    def _poll_volume(self, _sender: rumps.Timer) -> None:
+        if (time.monotonic() - self._last_slider_ts) <= 1.0:
+            return
+        self.bridge.refresh_volume()
 
     def _refresh_ui(self, _sender: rumps.Timer) -> None:
         state = self.bridge.snapshot()
@@ -517,6 +538,8 @@ class HegelMenuApp(rumps.App):
                 self.bridge.connect(host, DEFAULT_PORT)
 
     def on_quit(self, _sender: rumps.MenuItem) -> None:
+        self._timer.stop()
+        self._volume_timer.stop()
         self.local_api.shutdown()
         self.bridge.stop()
         rumps.quit_application()
