@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import asyncio
 import json
+import locale
+import os
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -43,6 +45,103 @@ def _find_icon() -> Path:
 
 ICON_PATH = _find_icon()
 DEFAULT_AMP_NAME = "Hegel Amp"
+DEFAULT_LANGUAGE = "auto"
+SUPPORTED_LANGUAGES = ("auto", "fr", "en")
+
+TRANSLATIONS: dict[str, dict[str, str]] = {
+    "fr": {
+        "not_configured": "Non configuré",
+        "no_ip": "Aucune IP configurée",
+        "connected": "Connecté ({host})",
+        "disconnected": "Déconnecté ({host})",
+        "volume_unknown": "Volume : --",
+        "volume_value": "Volume : {vol}",
+        "volume_up": "Volume +",
+        "volume_down": "Volume -",
+        "set_volume_menu": "Définir le volume…",
+        "set_volume_title": "Définir le volume",
+        "set_volume_msg": "Entre le volume souhaité (0 à 99) :",
+        "set_volume_ok": "Définir",
+        "cancel": "Annuler",
+        "mute": "Mute",
+        "configure_ip": "Configurer l'IP",
+        "new_ip": "Nouvelle IP",
+        "clear_history": "Vider l'historique",
+        "language_menu": "Langue",
+        "lang_auto": "Automatique ({lang})",
+        "lang_fr": "Français",
+        "lang_en": "English",
+        "quit": "Quitter",
+        "new_ip_title": "Nouvelle IP de l'ampli Hegel",
+        "new_ip_info": "Renseigne un nom et l'adresse IP locale (port 50001) :",
+        "connect": "Connecter",
+        "name_label": "Nom :",
+        "ip_label": "Adresse IP :",
+    },
+    "en": {
+        "not_configured": "Not configured",
+        "no_ip": "No IP configured",
+        "connected": "Connected ({host})",
+        "disconnected": "Disconnected ({host})",
+        "volume_unknown": "Volume: --",
+        "volume_value": "Volume: {vol}",
+        "volume_up": "Volume +",
+        "volume_down": "Volume -",
+        "set_volume_menu": "Set volume…",
+        "set_volume_title": "Set volume",
+        "set_volume_msg": "Enter the desired volume (0 to 99):",
+        "set_volume_ok": "Set",
+        "cancel": "Cancel",
+        "mute": "Mute",
+        "configure_ip": "Configure IP",
+        "new_ip": "New IP",
+        "clear_history": "Clear history",
+        "language_menu": "Language",
+        "lang_auto": "Automatic ({lang})",
+        "lang_fr": "Français",
+        "lang_en": "English",
+        "quit": "Quit",
+        "new_ip_title": "New Hegel Amplifier IP",
+        "new_ip_info": "Enter a name and local IP address (port 50001):",
+        "connect": "Connect",
+        "name_label": "Name:",
+        "ip_label": "IP Address:",
+    },
+}
+
+
+def detect_system_language() -> str:
+    """Return 'fr' if macOS/system locale prefers French, else 'en'."""
+    candidates: list[str] = []
+    try:
+        from Foundation import NSLocale  # type: ignore[import-not-found]
+
+        preferred = NSLocale.preferredLanguages()
+        if preferred:
+            candidates.append(str(preferred[0]))
+    except Exception:  # noqa: BLE001
+        pass
+
+    for env_var in ("LC_ALL", "LC_MESSAGES", "LANG"):
+        val = os.environ.get(env_var)
+        if val:
+            candidates.append(val)
+
+    loc = locale.getlocale()[0]
+    if loc:
+        candidates.append(loc)
+
+    for candidate in candidates:
+        norm = candidate.strip().lower()
+        if norm and norm not in ("c", "posix"):
+            return "fr" if norm.startswith("fr") else "en"
+    return "en"
+
+
+def resolve_language(setting: str | None) -> str:
+    if setting in ("fr", "en"):
+        return setting
+    return detect_system_language()
 
 
 def _normalize_ip_entries(raw_ips: list, fallback_host: str = "") -> list[dict[str, str]]:
@@ -64,7 +163,7 @@ def _normalize_ip_entries(raw_ips: list, fallback_host: str = "") -> list[dict[s
 
 
 def load_config() -> dict:
-    data: dict = {"host": "", "port": DEFAULT_PORT, "ips": []}
+    data: dict = {"host": "", "port": DEFAULT_PORT, "ips": [], "language": DEFAULT_LANGUAGE}
     if CONFIG_PATH.exists():
         try:
             loaded = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
@@ -74,10 +173,13 @@ def load_config() -> dict:
             pass
     host = str(data.get("host", "") or "").strip()
     ips = _normalize_ip_entries(data.get("ips") or [], fallback_host=host)
+    raw_lang = str(data.get("language", DEFAULT_LANGUAGE) or DEFAULT_LANGUAGE).strip().lower()
+    language = raw_lang if raw_lang in SUPPORTED_LANGUAGES else DEFAULT_LANGUAGE
     return {
         "host": host,
         "port": int(data.get("port", DEFAULT_PORT)),
         "ips": ips,
+        "language": language,
     }
 
 
@@ -86,9 +188,16 @@ def save_config(
     port: int = DEFAULT_PORT,
     ips: list[dict[str, str]] | None = None,
     name: str | None = None,
+    language: str | None = None,
 ) -> None:
     host = host.strip()
-    base_ips = load_config()["ips"] if ips is None else _normalize_ip_entries(ips)
+    current = load_config()
+    base_ips = current["ips"] if ips is None else _normalize_ip_entries(ips)
+    if language is None:
+        resolved_lang = current["language"]
+    else:
+        norm_lang = language.strip().lower()
+        resolved_lang = norm_lang if norm_lang in SUPPORTED_LANGUAGES else DEFAULT_LANGUAGE
     if host:
         updated = False
         for entry in base_ips:
@@ -100,7 +209,15 @@ def save_config(
         if not updated:
             base_ips.append({"name": (name or "").strip() or DEFAULT_AMP_NAME, "ip": host})
     CONFIG_PATH.write_text(
-        json.dumps({"host": host, "port": port, "ips": base_ips}, indent=2),
+        json.dumps(
+            {
+                "host": host,
+                "port": port,
+                "ips": base_ips,
+                "language": resolved_lang,
+            },
+            indent=2,
+        ),
         encoding="utf-8",
     )
 
@@ -315,13 +432,16 @@ class HegelMenuApp(rumps.App):
         super().__init__("Hegel", title=" --", icon=icon_path, template=True, quit_button=None)
         if self._icon_nsimage is not None:
             self._icon_nsimage.setSize_((40, 16))
+        cfg = load_config()
+        self._lang_setting: str = cfg.get("language", DEFAULT_LANGUAGE)
+        self._lang: str = resolve_language(self._lang_setting)
         self.bridge = HegelBridge()
         self.local_api = start_local_api(self.bridge)
-        self.status_item = rumps.MenuItem("Non configuré")
+        self.status_item = rumps.MenuItem(self._tr("not_configured"))
         self.status_item.set_callback(None)
         self._last_slider_ts = 0.0
         self._last_slider_val: int | None = None
-        self.vol_label_item = rumps.MenuItem("Volume : --")
+        self.vol_label_item = rumps.MenuItem(self._tr("volume_unknown"))
         self.vol_label_item.set_callback(None)
         self.volume_slider = rumps.SliderMenuItem(
             value=0,
@@ -330,12 +450,13 @@ class HegelMenuApp(rumps.App):
             callback=self.on_volume_slider,
             dimensions=(180, 20),
         )
-        self.vol_up_item = rumps.MenuItem("Volume +", callback=self.on_volume_up)
-        self.vol_down_item = rumps.MenuItem("Volume -", callback=self.on_volume_down)
-        self.vol_set_item = rumps.MenuItem("Définir le volume…", callback=self.on_set_volume)
-        self.mute_item = rumps.MenuItem("Mute", callback=self.on_toggle_mute)
-        self.config_menu = rumps.MenuItem("Configurer l'IP")
-        self.quit_item = rumps.MenuItem("Quitter", callback=self.on_quit)
+        self.vol_up_item = rumps.MenuItem(self._tr("volume_up"), callback=self.on_volume_up)
+        self.vol_down_item = rumps.MenuItem(self._tr("volume_down"), callback=self.on_volume_down)
+        self.vol_set_item = rumps.MenuItem(self._tr("set_volume_menu"), callback=self.on_set_volume)
+        self.mute_item = rumps.MenuItem(self._tr("mute"), callback=self.on_toggle_mute)
+        self.config_menu = rumps.MenuItem(self._tr("configure_ip"))
+        self.language_menu = rumps.MenuItem(self._tr("language_menu"))
+        self.quit_item = rumps.MenuItem(self._tr("quit"), callback=self.on_quit)
         self.menu = [
             self.status_item,
             None,
@@ -347,17 +468,23 @@ class HegelMenuApp(rumps.App):
             self.mute_item,
             None,
             self.config_menu,
+            self.language_menu,
             self.quit_item,
         ]
         self._ip_row_targets: list[_ActionTarget] = []
-        cfg = load_config()
         self._rebuild_ip_menu(cfg)
+        self._rebuild_language_menu()
         if cfg.get("host"):
             self.bridge.connect(cfg["host"], int(cfg.get("port", DEFAULT_PORT)))
         self._timer = rumps.Timer(self._refresh_ui, 0.5)
         self._timer.start()
         self._volume_timer = rumps.Timer(self._poll_volume, VOLUME_REFRESH_INTERVAL)
         self._volume_timer.start()
+
+    def _tr(self, key: str, **kwargs: object) -> str:
+        table = TRANSLATIONS.get(self._lang, TRANSLATIONS["en"])
+        template = table.get(key) or TRANSLATIONS["en"].get(key, key)
+        return template.format(**kwargs) if kwargs else template
 
     def _make_ip_row_item(self, entry: dict[str, str], active: bool) -> rumps.MenuItem:
         ip = entry["ip"]
@@ -402,7 +529,7 @@ class HegelMenuApp(rumps.App):
         self._ip_row_targets.clear()
         if self.config_menu._menu is not None:
             self.config_menu.clear()
-        self.config_menu.add(rumps.MenuItem("Nouvelle IP", callback=self.on_new_ip))
+        self.config_menu.add(rumps.MenuItem(self._tr("new_ip"), callback=self.on_new_ip))
         if ips:
             self.config_menu.add(None)
             for entry in ips:
@@ -411,36 +538,81 @@ class HegelMenuApp(rumps.App):
                 )
             self.config_menu.add(None)
             self.config_menu.add(
-                rumps.MenuItem("Vider l'historique", callback=self.on_clear_history)
+                rumps.MenuItem(self._tr("clear_history"), callback=self.on_clear_history)
             )
+
+    def _rebuild_language_menu(self) -> None:
+        if self.language_menu._menu is not None:
+            self.language_menu.clear()
+        sys_lang = detect_system_language().upper()
+        choices = (
+            ("auto", self._tr("lang_auto", lang=sys_lang)),
+            ("fr", self._tr("lang_fr")),
+            ("en", self._tr("lang_en")),
+        )
+        for code, label in choices:
+            item = rumps.MenuItem(
+                label,
+                callback=lambda _sender, lang_code=code: self.on_select_language(lang_code),
+            )
+            item.state = self._lang_setting == code
+            self.language_menu.add(item)
+
+    def on_select_language(self, language: str) -> None:
+        if language not in SUPPORTED_LANGUAGES:
+            return
+        cfg = load_config()
+        save_config(
+            cfg.get("host", ""),
+            int(cfg.get("port", DEFAULT_PORT)),
+            cfg.get("ips"),
+            language=language,
+        )
+        self._lang_setting = language
+        self._lang = resolve_language(language)
+        self.vol_up_item.title = self._tr("volume_up")
+        self.vol_down_item.title = self._tr("volume_down")
+        self.vol_set_item.title = self._tr("set_volume_menu")
+        self.mute_item.title = self._tr("mute")
+        self.config_menu.title = self._tr("configure_ip")
+        self.language_menu.title = self._tr("language_menu")
+        self.quit_item.title = self._tr("quit")
+        self._rebuild_ip_menu(cfg)
+        self._rebuild_language_menu()
+        self._refresh_ui(None)
 
     def _poll_volume(self, _sender: rumps.Timer) -> None:
         if (time.monotonic() - self._last_slider_ts) <= 1.0:
             return
         self.bridge.refresh_volume()
 
-    def _refresh_ui(self, _sender: rumps.Timer) -> None:
+    def _refresh_ui(self, _sender: rumps.Timer | None) -> None:
         state = self.bridge.snapshot()
         host = state["host"]
         if not host:
             self.title = " --"
-            self.status_item.title = "Aucune IP configurée"
+            self.status_item.title = self._tr("no_ip")
+            self.vol_label_item.title = self._tr("volume_unknown")
             return
         if state["connected"]:
             dragging = (time.monotonic() - self._last_slider_ts) <= 1.0 and self._last_slider_val is not None
             vol = self._last_slider_val if dragging else state["volume"]
             prefix = " 🔇 " if state["mute"] else " "
             self.title = f"{prefix}{vol}" if vol is not None else f"{prefix}…"
-            self.vol_label_item.title = f"Volume : {vol}" if vol is not None else "Volume : --"
-            self.status_item.title = f"Connecté ({host})"
+            self.vol_label_item.title = (
+                self._tr("volume_value", vol=vol) if vol is not None else self._tr("volume_unknown")
+            )
+            self.status_item.title = self._tr("connected", host=host)
             self.mute_item.state = bool(state["mute"])
             if not dragging and vol is not None and int(round(self.volume_slider.value)) != vol:
                 self.volume_slider.value = vol
         else:
             self.title = " ✕"
-            self.vol_label_item.title = "Volume : --"
+            self.vol_label_item.title = self._tr("volume_unknown")
             err = state["last_error"]
-            self.status_item.title = f"Déconnecté ({host})" + (f" — {err}" if err else "")
+            self.status_item.title = self._tr("disconnected", host=host) + (
+                f" — {err}" if err else ""
+            )
             self.mute_item.state = False
 
     def on_volume_slider(self, sender: rumps.SliderMenuItem) -> None:
@@ -453,7 +625,7 @@ class HegelMenuApp(rumps.App):
         state = self.bridge.snapshot()
         prefix = " 🔇 " if state["mute"] else " "
         self.title = f"{prefix}{level}"
-        self.vol_label_item.title = f"Volume : {level}"
+        self.vol_label_item.title = self._tr("volume_value", vol=level)
         self.bridge.set_volume(level)
 
     def on_volume_up(self, _sender: rumps.MenuItem) -> None:
@@ -466,11 +638,11 @@ class HegelMenuApp(rumps.App):
         state = self.bridge.snapshot()
         current = "" if state["volume"] is None else str(state["volume"])
         window = rumps.Window(
-            title="Définir le volume",
-            message="Entre le volume souhaité (0 à 99) :",
+            title=self._tr("set_volume_title"),
+            message=self._tr("set_volume_msg"),
             default_text=current,
-            ok="Définir",
-            cancel="Annuler",
+            ok=self._tr("set_volume_ok"),
+            cancel=self._tr("cancel"),
             dimensions=(160, 24),
         )
         response = window.run()
@@ -509,16 +681,16 @@ class HegelMenuApp(rumps.App):
     def on_new_ip(self, _sender: rumps.MenuItem) -> None:
         cfg = load_config()
         alert = NSAlert.alloc().init()
-        alert.setMessageText_("Nouvelle IP de l'ampli Hegel")
-        alert.setInformativeText_("Renseigne un nom et l'adresse IP locale (port 50001) :")
-        alert.addButtonWithTitle_("Connecter")
-        alert.addButtonWithTitle_("Annuler")
+        alert.setMessageText_(self._tr("new_ip_title"))
+        alert.setInformativeText_(self._tr("new_ip_info"))
+        alert.addButtonWithTitle_(self._tr("connect"))
+        alert.addButtonWithTitle_(self._tr("cancel"))
         accessory = NSView.alloc().initWithFrame_(NSMakeRect(0, 0, 280, 62))
-        name_label = NSTextField.labelWithString_("Nom :")
+        name_label = NSTextField.labelWithString_(self._tr("name_label"))
         name_label.setFrame_(NSMakeRect(0, 36, 80, 20))
         name_field = NSTextField.alloc().initWithFrame_(NSMakeRect(84, 34, 196, 24))
         name_field.setStringValue_(DEFAULT_AMP_NAME)
-        ip_label = NSTextField.labelWithString_("Adresse IP :")
+        ip_label = NSTextField.labelWithString_(self._tr("ip_label"))
         ip_label.setFrame_(NSMakeRect(0, 6, 80, 20))
         ip_field = NSTextField.alloc().initWithFrame_(NSMakeRect(84, 4, 196, 24))
         ip_field.setPlaceholderString_("192.168.1.50")
