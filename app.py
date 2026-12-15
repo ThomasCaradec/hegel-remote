@@ -46,7 +46,31 @@ def _find_icon() -> Path:
 ICON_PATH = _find_icon()
 DEFAULT_AMP_NAME = "Hegel Amp"
 DEFAULT_LANGUAGE = "auto"
-SUPPORTED_LANGUAGES = ("auto", "fr", "en")
+LANGUAGE_LABELS: dict[str, str] = {
+    "fr": "Français",
+    "en": "English",
+    "es": "Español",
+    "de": "Deutsch",
+    "it": "Italiano",
+    "sv": "Svenska",
+    "no": "Norsk",
+    "pl": "Polski",
+    "nl": "Nederlands",
+}
+SUPPORTED_LANGUAGES = ("auto", *LANGUAGE_LABELS.keys())
+LANGUAGE_PREFIX_MAP: dict[str, str] = {
+    "fr": "fr",
+    "en": "en",
+    "es": "es",
+    "de": "de",
+    "it": "it",
+    "sv": "sv",
+    "no": "no",
+    "nb": "no",
+    "nn": "no",
+    "pl": "pl",
+    "nl": "nl",
+}
 
 TRANSLATIONS: dict[str, dict[str, str]] = {
     "fr": {
@@ -69,8 +93,6 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "clear_history": "Vider l'historique",
         "language_menu": "Langue",
         "lang_auto": "Automatique ({lang})",
-        "lang_fr": "Français",
-        "lang_en": "English",
         "quit": "Quitter",
         "new_ip_title": "Nouvelle IP de l'ampli Hegel",
         "new_ip_info": "Renseigne un nom et l'adresse IP locale (port 50001) :",
@@ -98,8 +120,6 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "clear_history": "Clear history",
         "language_menu": "Language",
         "lang_auto": "Automatic ({lang})",
-        "lang_fr": "Français",
-        "lang_en": "English",
         "quit": "Quit",
         "new_ip_title": "New Hegel Amplifier IP",
         "new_ip_info": "Enter a name and local IP address (port 50001):",
@@ -107,18 +127,207 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "name_label": "Name:",
         "ip_label": "IP Address:",
     },
+    "es": {
+        "not_configured": "Sin configurar",
+        "no_ip": "Ninguna IP configurada",
+        "connected": "Conectado ({host})",
+        "disconnected": "Desconectado ({host})",
+        "volume_unknown": "Volumen: --",
+        "volume_value": "Volumen: {vol}",
+        "volume_up": "Volumen +",
+        "volume_down": "Volumen -",
+        "set_volume_menu": "Ajustar volumen…",
+        "set_volume_title": "Ajustar volumen",
+        "set_volume_msg": "Introduce el volumen deseado (0 a 99):",
+        "set_volume_ok": "Ajustar",
+        "cancel": "Cancelar",
+        "mute": "Silenciar",
+        "configure_ip": "Configurar IP",
+        "new_ip": "Nueva IP",
+        "clear_history": "Borrar historial",
+        "language_menu": "Idioma",
+        "lang_auto": "Automático ({lang})",
+        "quit": "Salir",
+        "new_ip_title": "Nueva IP del amplificador Hegel",
+        "new_ip_info": "Introduce un nombre y la dirección IP local (puerto 50001):",
+        "connect": "Conectar",
+        "name_label": "Nombre:",
+        "ip_label": "Dirección IP:",
+    },
+    "de": {
+        "not_configured": "Nicht konfiguriert",
+        "no_ip": "Keine IP konfiguriert",
+        "connected": "Verbunden ({host})",
+        "disconnected": "Getrennt ({host})",
+        "volume_unknown": "Lautstärke: --",
+        "volume_value": "Lautstärke: {vol}",
+        "volume_up": "Lautstärke +",
+        "volume_down": "Lautstärke -",
+        "set_volume_menu": "Lautstärke festlegen…",
+        "set_volume_title": "Lautstärke festlegen",
+        "set_volume_msg": "Gewünschte Lautstärke eingeben (0 bis 99):",
+        "set_volume_ok": "Festlegen",
+        "cancel": "Abbrechen",
+        "mute": "Stumm",
+        "configure_ip": "IP konfigurieren",
+        "new_ip": "Neue IP",
+        "clear_history": "Verlauf löschen",
+        "language_menu": "Sprache",
+        "lang_auto": "Automatisch ({lang})",
+        "quit": "Beenden",
+        "new_ip_title": "Neue IP des Hegel-Verstärkers",
+        "new_ip_info": "Namen und lokale IP-Adresse eingeben (Port 50001):",
+        "connect": "Verbinden",
+        "name_label": "Name:",
+        "ip_label": "IP-Adresse:",
+    },
+    "it": {
+        "not_configured": "Non configurato",
+        "no_ip": "Nessun IP configurato",
+        "connected": "Connesso ({host})",
+        "disconnected": "Disconnesso ({host})",
+        "volume_unknown": "Volume: --",
+        "volume_value": "Volume: {vol}",
+        "volume_up": "Volume +",
+        "volume_down": "Volume -",
+        "set_volume_menu": "Imposta volume…",
+        "set_volume_title": "Imposta volume",
+        "set_volume_msg": "Inserisci il volume desiderato (da 0 a 99):",
+        "set_volume_ok": "Imposta",
+        "cancel": "Annulla",
+        "mute": "Muto",
+        "configure_ip": "Configura IP",
+        "new_ip": "Nuovo IP",
+        "clear_history": "Cancella cronologia",
+        "language_menu": "Lingua",
+        "lang_auto": "Automatico ({lang})",
+        "quit": "Esci",
+        "new_ip_title": "Nuovo IP dell'amplificatore Hegel",
+        "new_ip_info": "Inserisci un nome e l'indirizzo IP locale (porta 50001):",
+        "connect": "Connetti",
+        "name_label": "Nome:",
+        "ip_label": "Indirizzo IP:",
+    },
+    "sv": {
+        "not_configured": "Ej konfigurerad",
+        "no_ip": "Ingen IP konfigurerad",
+        "connected": "Ansluten ({host})",
+        "disconnected": "Frånkopplad ({host})",
+        "volume_unknown": "Volym: --",
+        "volume_value": "Volym: {vol}",
+        "volume_up": "Volym +",
+        "volume_down": "Volym -",
+        "set_volume_menu": "Ställ in volym…",
+        "set_volume_title": "Ställ in volym",
+        "set_volume_msg": "Ange önskad volym (0 till 99):",
+        "set_volume_ok": "Ställ in",
+        "cancel": "Avbryt",
+        "mute": "Ljud av",
+        "configure_ip": "Konfigurera IP",
+        "new_ip": "Ny IP",
+        "clear_history": "Rensa historik",
+        "language_menu": "Språk",
+        "lang_auto": "Automatisk ({lang})",
+        "quit": "Avsluta",
+        "new_ip_title": "Ny IP för Hegel-förstärkaren",
+        "new_ip_info": "Ange ett namn och lokal IP-adress (port 50001):",
+        "connect": "Anslut",
+        "name_label": "Namn:",
+        "ip_label": "IP-adress:",
+    },
+    "no": {
+        "not_configured": "Ikke konfigurert",
+        "no_ip": "Ingen IP konfigurert",
+        "connected": "Tilkoblet ({host})",
+        "disconnected": "Frakoblet ({host})",
+        "volume_unknown": "Volum: --",
+        "volume_value": "Volum: {vol}",
+        "volume_up": "Volum +",
+        "volume_down": "Volum -",
+        "set_volume_menu": "Angi volum…",
+        "set_volume_title": "Angi volum",
+        "set_volume_msg": "Skriv inn ønsket volum (0 til 99):",
+        "set_volume_ok": "Angi",
+        "cancel": "Avbryt",
+        "mute": "Demp",
+        "configure_ip": "Konfigurer IP",
+        "new_ip": "Ny IP",
+        "clear_history": "Tøm historikk",
+        "language_menu": "Språk",
+        "lang_auto": "Automatisk ({lang})",
+        "quit": "Avslutt",
+        "new_ip_title": "Ny IP for Hegel-forsterkeren",
+        "new_ip_info": "Skriv inn et navn og lokal IP-adresse (port 50001):",
+        "connect": "Koble til",
+        "name_label": "Navn:",
+        "ip_label": "IP-adresse:",
+    },
+    "pl": {
+        "not_configured": "Nie skonfigurowano",
+        "no_ip": "Brak skonfigurowanego IP",
+        "connected": "Połączono ({host})",
+        "disconnected": "Rozłączono ({host})",
+        "volume_unknown": "Głośność: --",
+        "volume_value": "Głośność: {vol}",
+        "volume_up": "Głośność +",
+        "volume_down": "Głośność -",
+        "set_volume_menu": "Ustaw głośność…",
+        "set_volume_title": "Ustaw głośność",
+        "set_volume_msg": "Wpisz docelową głośność (od 0 do 99):",
+        "set_volume_ok": "Ustaw",
+        "cancel": "Anuluj",
+        "mute": "Wycisz",
+        "configure_ip": "Konfiguruj IP",
+        "new_ip": "Nowe IP",
+        "clear_history": "Wyczyść historię",
+        "language_menu": "Język",
+        "lang_auto": "Automatyczny ({lang})",
+        "quit": "Zakończ",
+        "new_ip_title": "Nowy adres IP wzmacniacza Hegel",
+        "new_ip_info": "Podaj nazwę i lokalny adres IP (port 50001):",
+        "connect": "Połącz",
+        "name_label": "Nazwa:",
+        "ip_label": "Adres IP:",
+    },
+    "nl": {
+        "not_configured": "Niet geconfigureerd",
+        "no_ip": "Geen IP geconfigureerd",
+        "connected": "Verbonden ({host})",
+        "disconnected": "Niet verbonden ({host})",
+        "volume_unknown": "Volume: --",
+        "volume_value": "Volume: {vol}",
+        "volume_up": "Volume +",
+        "volume_down": "Volume -",
+        "set_volume_menu": "Volume instellen…",
+        "set_volume_title": "Volume instellen",
+        "set_volume_msg": "Voer het gewenste volume in (0 tot 99):",
+        "set_volume_ok": "Instellen",
+        "cancel": "Annuleren",
+        "mute": "Dempen",
+        "configure_ip": "IP configureren",
+        "new_ip": "Nieuw IP",
+        "clear_history": "Geschiedenis wissen",
+        "language_menu": "Taal",
+        "lang_auto": "Automatisch ({lang})",
+        "quit": "Afsluiten",
+        "new_ip_title": "Nieuw IP van de Hegel-versterker",
+        "new_ip_info": "Vul een naam en het lokale IP-adres in (poort 50001):",
+        "connect": "Verbinden",
+        "name_label": "Naam:",
+        "ip_label": "IP-adres:",
+    },
 }
 
 
 def detect_system_language() -> str:
-    """Return 'fr' if macOS/system locale prefers French, else 'en'."""
+    """Detect the best matching supported language from macOS/system locale."""
     candidates: list[str] = []
     try:
         from Foundation import NSLocale  # type: ignore[import-not-found]
 
         preferred = NSLocale.preferredLanguages()
         if preferred:
-            candidates.append(str(preferred[0]))
+            candidates.extend(str(item) for item in preferred)
     except Exception:  # noqa: BLE001
         pass
 
@@ -133,13 +342,16 @@ def detect_system_language() -> str:
 
     for candidate in candidates:
         norm = candidate.strip().lower()
-        if norm and norm not in ("c", "posix"):
-            return "fr" if norm.startswith("fr") else "en"
+        if not norm or norm in ("c", "posix"):
+            continue
+        prefix = norm.split("-")[0].split("_")[0].split(".")[0]
+        if prefix in LANGUAGE_PREFIX_MAP:
+            return LANGUAGE_PREFIX_MAP[prefix]
     return "en"
 
 
 def resolve_language(setting: str | None) -> str:
-    if setting in ("fr", "en"):
+    if setting in LANGUAGE_LABELS:
         return setting
     return detect_system_language()
 
@@ -545,11 +757,7 @@ class HegelMenuApp(rumps.App):
         if self.language_menu._menu is not None:
             self.language_menu.clear()
         sys_lang = detect_system_language().upper()
-        choices = (
-            ("auto", self._tr("lang_auto", lang=sys_lang)),
-            ("fr", self._tr("lang_fr")),
-            ("en", self._tr("lang_en")),
-        )
+        choices = [("auto", self._tr("lang_auto", lang=sys_lang)), *LANGUAGE_LABELS.items()]
         for code, label in choices:
             item = rumps.MenuItem(
                 label,

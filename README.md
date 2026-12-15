@@ -13,7 +13,7 @@ Application macOS de barre de menus permettant de piloter un amplificateur Hegel
   - Contrôle via un curseur interactif, les actions `Volume +` / `Volume -`, la saisie directe (`Définir le volume…`) et `Mute`.
   - **Rafraîchissement périodique du volume toutes les 20 secondes** lorsque la connexion est active (en plus des mises à jour push de l'amplificateur).
   - **Multi-amplificateurs** : ajout de plusieurs couples nom / adresse IP, bascule rapide, suppression et historique sauvegardé dans `~/.hegel_control.json`.
-  - **Interface bilingue (Français / English)** : détection automatique de la langue macOS et sélecteur de langue dans le menu.
+  - **Interface multilingue** : détection automatique de la langue macOS et sélecteur dans le menu (Français, English, Español, Deutsch, Italiano, Svenska, Norsk, Polski, Nederlands).
 - **API HTTP locale (`127.0.0.1:50002`)** :
   - Point d'entrée `GET http://127.0.0.1:50002/volume?level=<0-99>` pour automatiser le réglage du volume depuis macOS Raccourcis (Shortcuts), Spotlight ou des scripts.
 - **Utilitaire en ligne de commande (`set_volume.py`)** :

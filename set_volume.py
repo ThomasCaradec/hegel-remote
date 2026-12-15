@@ -25,13 +25,55 @@ CLI_MESSAGES = {
         "invalid_volume": "Invalid volume (expected integer between 0 and 99).",
         "no_ip": "No IP configured in ~/.hegel_control.json.",
     },
+    "es": {
+        "invalid_volume": "Volumen no válido (se esperaba un entero entre 0 y 99).",
+        "no_ip": "No hay ninguna IP configurada en ~/.hegel_control.json.",
+    },
+    "de": {
+        "invalid_volume": "Ungültige Lautstärke (Ganzzahl zwischen 0 und 99 erwartet).",
+        "no_ip": "Keine IP in ~/.hegel_control.json konfiguriert.",
+    },
+    "it": {
+        "invalid_volume": "Volume non valido (atteso un intero tra 0 e 99).",
+        "no_ip": "Nessun IP configurato in ~/.hegel_control.json.",
+    },
+    "sv": {
+        "invalid_volume": "Ogiltig volym (heltal mellan 0 och 99 förväntades).",
+        "no_ip": "Ingen IP konfigurerad i ~/.hegel_control.json.",
+    },
+    "no": {
+        "invalid_volume": "Ugyldig volum (heltall mellom 0 og 99 forventet).",
+        "no_ip": "Ingen IP konfigurert i ~/.hegel_control.json.",
+    },
+    "pl": {
+        "invalid_volume": "Nieprawidłowa głośność (oczekiwano liczby całkowitej od 0 do 99).",
+        "no_ip": "Brak skonfigurowanego IP w ~/.hegel_control.json.",
+    },
+    "nl": {
+        "invalid_volume": "Ongeldig volume (geheel getal tussen 0 en 99 verwacht).",
+        "no_ip": "Geen IP geconfigureerd in ~/.hegel_control.json.",
+    },
+}
+
+LANGUAGE_PREFIX_MAP = {
+    "fr": "fr",
+    "en": "en",
+    "es": "es",
+    "de": "de",
+    "it": "it",
+    "sv": "sv",
+    "no": "no",
+    "nb": "no",
+    "nn": "no",
+    "pl": "pl",
+    "nl": "nl",
 }
 
 
 def _cli_lang(cfg: dict | None = None) -> str:
     if cfg:
         lang = str(cfg.get("language", "") or "").strip().lower()
-        if lang in ("fr", "en"):
+        if lang in CLI_MESSAGES:
             return lang
     for val in (
         os.environ.get("LC_ALL"),
@@ -40,7 +82,9 @@ def _cli_lang(cfg: dict | None = None) -> str:
         locale.getlocale()[0],
     ):
         if val and val.strip().lower() not in ("c", "posix"):
-            return "fr" if val.strip().lower().startswith("fr") else "en"
+            prefix = val.strip().lower().split("-")[0].split("_")[0].split(".")[0]
+            if prefix in LANGUAGE_PREFIX_MAP:
+                return LANGUAGE_PREFIX_MAP[prefix]
     return "en"
 
 
