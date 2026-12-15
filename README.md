@@ -2,6 +2,8 @@
 
 Application macOS de barre de menus permettant de piloter un amplificateur Hegel sur le réseau local via [`hegel-ip-client`](https://pypi.org/project/hegel-ip-client/) (port TCP `50001`).
 
+**Modèles compatibles :** Hegel **H90**, **H95**, **H190**, **H190V** et **H390**.
+
 ## Fonctionnalités
 
 - **Barre de menus macOS (`Hegel Control.app`)** :
