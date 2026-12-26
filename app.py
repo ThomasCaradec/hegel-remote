@@ -24,6 +24,9 @@ from AppKit import (
     NSTextAlignmentLeft,
     NSTextField,
     NSView,
+    NSWorkspace,
+    NSWorkspaceDidWakeNotification,
+    NSWorkspaceWillSleepNotification,
 )
 from hegel_ip_client import COMMANDS, HegelClient, HegelStateUpdate, parse_reply_message
 
@@ -448,6 +451,7 @@ class HegelBridge:
         self._volume: int | None = None
         self._mute: bool | None = None
         self._last_error: str | None = None
+        self._connect_gen: int = 0
 
     def _run_loop(self) -> None:
         asyncio.set_event_loop(self._loop)
@@ -477,17 +481,63 @@ class HegelBridge:
     def _on_push(self, raw_msg: str) -> None:
         self._apply_update(parse_reply_message(raw_msg))
 
-    def connect(self, host: str, port: int = DEFAULT_PORT) -> None:
+    def connect(self, host: str, port: int = DEFAULT_PORT, *, delay: float = 0.0) -> None:
         host = host.strip()
         if not host:
             return
-        asyncio.run_coroutine_threadsafe(self._connect_async(host, port), self._loop)
+        with self._lock:
+            self._connect_gen += 1
+            gen = self._connect_gen
+        asyncio.run_coroutine_threadsafe(
+            self._connect_async(host, port, gen, delay=delay), self._loop
+        )
 
-    async def _connect_async(self, host: str, port: int) -> None:
+    def reconnect(self, *, delay: float = 1.5) -> None:
+        """Reconnect to the last configured amplifier after system wake."""
+        with self._lock:
+            host = self._host
+            port = self._port
+        if host:
+            self.connect(host, port, delay=delay)
+
+    def disconnect(self, *, wait: bool = True) -> None:
+        """Close the active TCP connection cleanly (e.g. before system sleep)."""
+        with self._lock:
+            self._connect_gen += 1
+        if not self._loop.is_running():
+            return
+        fut = asyncio.run_coroutine_threadsafe(self._disconnect_async(), self._loop)
+        if wait:
+            try:
+                fut.result(timeout=2.0)
+            except Exception:  # noqa: BLE001
+                pass
+
+    async def _disconnect_async(self) -> None:
+        if self._client is not None:
+            try:
+                await self._client.stop()
+            finally:
+                self._client = None
+        with self._lock:
+            self._volume = None
+            self._mute = None
+            self._last_error = None
+
+    async def _connect_async(
+        self, host: str, port: int, gen: int, *, delay: float = 0.0
+    ) -> None:
+        if delay > 0:
+            await asyncio.sleep(delay)
+        with self._lock:
+            if gen != self._connect_gen:
+                return
         if self._client is not None:
             await self._client.stop()
             self._client = None
         with self._lock:
+            if gen != self._connect_gen:
+                return
             self._host = host
             self._port = port
             self._volume = None
@@ -636,6 +686,26 @@ class _ActionTarget(NSObject):
             self._cb()
 
 
+class _SleepWakeObserver(NSObject):
+    """Objective-C observer for macOS sleep and wake notifications."""
+
+    def initWithCallbacks_(self, on_sleep, on_wake):  # noqa: N802
+        self = objc.super(_SleepWakeObserver, self).init()
+        if self is None:
+            return None
+        self._on_sleep = on_sleep
+        self._on_wake = on_wake
+        return self
+
+    def onWillSleep_(self, _notification) -> None:  # noqa: N802
+        if self._on_sleep:
+            self._on_sleep()
+
+    def onDidWake_(self, _notification) -> None:  # noqa: N802
+        if self._on_wake:
+            self._on_wake()
+
+
 class HegelMenuApp(rumps.App):
     """Menu bar UI for Hegel volume control."""
 
@@ -692,6 +762,17 @@ class HegelMenuApp(rumps.App):
         self._timer.start()
         self._volume_timer = rumps.Timer(self._poll_volume, VOLUME_REFRESH_INTERVAL)
         self._volume_timer.start()
+        self._sleeping = False
+        self._sleep_observer = _SleepWakeObserver.alloc().initWithCallbacks_(
+            self._on_system_sleep, self._on_system_wake
+        )
+        nc = NSWorkspace.sharedWorkspace().notificationCenter()
+        nc.addObserver_selector_name_object_(
+            self._sleep_observer, "onWillSleep:", NSWorkspaceWillSleepNotification, None
+        )
+        nc.addObserver_selector_name_object_(
+            self._sleep_observer, "onDidWake:", NSWorkspaceDidWakeNotification, None
+        )
 
     def _tr(self, key: str, **kwargs: object) -> str:
         table = TRANSLATIONS.get(self._lang, TRANSLATIONS["en"])
@@ -789,39 +870,67 @@ class HegelMenuApp(rumps.App):
         self._rebuild_language_menu()
         self._refresh_ui(None)
 
+    def _on_system_sleep(self) -> None:
+        if self._sleeping:
+            return
+        self._sleeping = True
+        self._timer.stop()
+        self._volume_timer.stop()
+        self.bridge.disconnect(wait=True)
+
+    def _on_system_wake(self) -> None:
+        if not self._sleeping:
+            return
+        self._sleeping = False
+        self._timer.start()
+        self._volume_timer.start()
+        self.bridge.reconnect(delay=1.5)
+
     def _poll_volume(self, _sender: rumps.Timer) -> None:
-        if (time.monotonic() - self._last_slider_ts) <= 1.0:
+        if self._sleeping or (time.monotonic() - self._last_slider_ts) <= 1.0:
             return
         self.bridge.refresh_volume()
 
     def _refresh_ui(self, _sender: rumps.Timer | None) -> None:
         state = self.bridge.snapshot()
         host = state["host"]
+        new_slider_val: int | None = None
+        new_mute: bool | None = None
         if not host:
-            self.title = " --"
-            self.status_item.title = self._tr("no_ip")
-            self.vol_label_item.title = self._tr("volume_unknown")
-            return
-        if state["connected"]:
+            new_title = " --"
+            new_status = self._tr("no_ip")
+            new_vol_label = self._tr("volume_unknown")
+        elif state["connected"]:
             dragging = (time.monotonic() - self._last_slider_ts) <= 1.0 and self._last_slider_val is not None
             vol = self._last_slider_val if dragging else state["volume"]
             prefix = " 🔇 " if state["mute"] else " "
-            self.title = f"{prefix}{vol}" if vol is not None else f"{prefix}…"
-            self.vol_label_item.title = (
+            new_title = f"{prefix}{vol}" if vol is not None else f"{prefix}…"
+            new_vol_label = (
                 self._tr("volume_value", vol=vol) if vol is not None else self._tr("volume_unknown")
             )
-            self.status_item.title = self._tr("connected", host=host)
-            self.mute_item.state = bool(state["mute"])
-            if not dragging and vol is not None and int(round(self.volume_slider.value)) != vol:
-                self.volume_slider.value = vol
+            new_status = self._tr("connected", host=host)
+            new_mute = bool(state["mute"])
+            if not dragging and vol is not None:
+                new_slider_val = vol
         else:
-            self.title = " ✕"
-            self.vol_label_item.title = self._tr("volume_unknown")
+            new_title = " ✕"
+            new_vol_label = self._tr("volume_unknown")
             err = state["last_error"]
-            self.status_item.title = self._tr("disconnected", host=host) + (
+            new_status = self._tr("disconnected", host=host) + (
                 f" — {err}" if err else ""
             )
-            self.mute_item.state = False
+            new_mute = False
+
+        if self.title != new_title:
+            self.title = new_title
+        if self.vol_label_item.title != new_vol_label:
+            self.vol_label_item.title = new_vol_label
+        if self.status_item.title != new_status:
+            self.status_item.title = new_status
+        if new_mute is not None and bool(self.mute_item.state) != new_mute:
+            self.mute_item.state = new_mute
+        if new_slider_val is not None and int(round(self.volume_slider.value)) != new_slider_val:
+            self.volume_slider.value = new_slider_val
 
     def on_volume_slider(self, sender: rumps.SliderMenuItem) -> None:
         level = max(0, min(99, int(round(sender.value))))
@@ -918,6 +1027,9 @@ class HegelMenuApp(rumps.App):
                 self.bridge.connect(host, DEFAULT_PORT)
 
     def on_quit(self, _sender: rumps.MenuItem) -> None:
+        NSWorkspace.sharedWorkspace().notificationCenter().removeObserver_(
+            self._sleep_observer
+        )
         self._timer.stop()
         self._volume_timer.stop()
         self.local_api.shutdown()
