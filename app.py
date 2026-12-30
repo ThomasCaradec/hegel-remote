@@ -6,6 +6,7 @@ import ipaddress
 import json
 import locale
 import os
+import re
 import socket
 import threading
 import time
@@ -15,7 +16,8 @@ import xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, urljoin, urlparse
+from xml.sax.saxutils import escape as xml_escape
 
 import objc
 import rumps
@@ -97,6 +99,17 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "set_volume_ok": "Définir",
         "cancel": "Annuler",
         "mute": "Mute",
+        "radios_menu": "Radios favorites",
+        "add_radio": "Ajouter une radio…",
+        "stop_radio": "Arrêter la radio",
+        "clear_radios": "Vider les radios",
+        "add_radio_title": "Ajouter une radio favorite",
+        "add_radio_info": "Renseigne le nom et l'URL du flux audio (HTTP/HTTPS) :",
+        "add_radio_ok": "Ajouter",
+        "radio_url_label": "URL du flux :",
+        "radio_error_title": "Erreur de lecture radio",
+        "radio_no_host": "Aucune IP d'ampli Hegel configurée.",
+        "radio_upnp_unavailable": "Service UPnP/DLNA introuvable sur l'ampli ({host}).",
         "configure_ip": "Configurer l'IP",
         "new_ip": "Nouvelle IP",
         "discover_ip": "Rechercher automatiquement…",
@@ -129,6 +142,17 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "set_volume_ok": "Set",
         "cancel": "Cancel",
         "mute": "Mute",
+        "radios_menu": "Favorite Radios",
+        "add_radio": "Add radio…",
+        "stop_radio": "Stop radio",
+        "clear_radios": "Clear radios",
+        "add_radio_title": "Add Favorite Radio",
+        "add_radio_info": "Enter the station name and audio stream URL (HTTP/HTTPS):",
+        "add_radio_ok": "Add",
+        "radio_url_label": "Stream URL:",
+        "radio_error_title": "Radio Playback Error",
+        "radio_no_host": "No Hegel amplifier IP configured.",
+        "radio_upnp_unavailable": "UPnP/DLNA service not found on amplifier ({host}).",
         "configure_ip": "Configure IP",
         "new_ip": "New IP",
         "discover_ip": "Auto-discover…",
@@ -161,6 +185,17 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "set_volume_ok": "Ajustar",
         "cancel": "Cancelar",
         "mute": "Silenciar",
+        "radios_menu": "Radios favoritas",
+        "add_radio": "Añadir radio…",
+        "stop_radio": "Detener radio",
+        "clear_radios": "Borrar radios",
+        "add_radio_title": "Añadir radio favorita",
+        "add_radio_info": "Introduce el nombre y la URL de la emisión (HTTP/HTTPS):",
+        "add_radio_ok": "Añadir",
+        "radio_url_label": "URL:",
+        "radio_error_title": "Error de reproducción",
+        "radio_no_host": "No hay ninguna IP de amplificador Hegel configurada.",
+        "radio_upnp_unavailable": "Servicio UPnP/DLNA no encontrado en el amplificador ({host}).",
         "configure_ip": "Configurar IP",
         "new_ip": "Nueva IP",
         "discover_ip": "Buscar automáticamente…",
@@ -193,6 +228,17 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "set_volume_ok": "Festlegen",
         "cancel": "Abbrechen",
         "mute": "Stumm",
+        "radios_menu": "Lieblingsradios",
+        "add_radio": "Radio hinzufügen…",
+        "stop_radio": "Radio stoppen",
+        "clear_radios": "Radios löschen",
+        "add_radio_title": "Lieblingsradio hinzufügen",
+        "add_radio_info": "Name und Stream-URL (HTTP/HTTPS) eingeben:",
+        "add_radio_ok": "Hinzufügen",
+        "radio_url_label": "Stream-URL:",
+        "radio_error_title": "Radiowiedergabe-Fehler",
+        "radio_no_host": "Keine IP-Adresse für den Hegel-Verstärker konfiguriert.",
+        "radio_upnp_unavailable": "UPnP/DLNA-Dienst auf dem Verstärker ({host}) nicht gefunden.",
         "configure_ip": "IP konfigurieren",
         "new_ip": "Neue IP",
         "discover_ip": "Automatisch suchen…",
@@ -225,6 +271,17 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "set_volume_ok": "Imposta",
         "cancel": "Annulla",
         "mute": "Muto",
+        "radios_menu": "Radio preferite",
+        "add_radio": "Aggiungi radio…",
+        "stop_radio": "Ferma radio",
+        "clear_radios": "Cancella radio",
+        "add_radio_title": "Aggiungi radio preferita",
+        "add_radio_info": "Inserisci il nome e l'URL dello stream audio (HTTP/HTTPS):",
+        "add_radio_ok": "Aggiungi",
+        "radio_url_label": "URL stream:",
+        "radio_error_title": "Errore riproduzione radio",
+        "radio_no_host": "Nessun IP dell'amplificatore Hegel configurato.",
+        "radio_upnp_unavailable": "Servizio UPnP/DLNA non trovato sull'amplificatore ({host}).",
         "configure_ip": "Configura IP",
         "new_ip": "Nuovo IP",
         "discover_ip": "Rileva automaticamente…",
@@ -257,6 +314,17 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "set_volume_ok": "Ställ in",
         "cancel": "Avbryt",
         "mute": "Ljud av",
+        "radios_menu": "Favoritradio",
+        "add_radio": "Lägg till radio…",
+        "stop_radio": "Stoppa radio",
+        "clear_radios": "Rensa radio",
+        "add_radio_title": "Lägg till favoritradio",
+        "add_radio_info": "Ange namn och ljudströmmens URL (HTTP/HTTPS):",
+        "add_radio_ok": "Lägg till",
+        "radio_url_label": "Ström-URL:",
+        "radio_error_title": "Fel vid radiouppspelning",
+        "radio_no_host": "Ingen IP konfigurerad för Hegel-förstärkaren.",
+        "radio_upnp_unavailable": "UPnP/DLNA-tjänst hittades inte på förstärkaren ({host}).",
         "configure_ip": "Konfigurera IP",
         "new_ip": "Ny IP",
         "discover_ip": "Sök automatiskt…",
@@ -289,6 +357,17 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "set_volume_ok": "Angi",
         "cancel": "Avbryt",
         "mute": "Demp",
+        "radios_menu": "Favorittradio",
+        "add_radio": "Legg til radio…",
+        "stop_radio": "Stopp radio",
+        "clear_radios": "Tøm radioer",
+        "add_radio_title": "Legg til favorittradio",
+        "add_radio_info": "Skriv inn navn og lydstrømmens URL (HTTP/HTTPS):",
+        "add_radio_ok": "Legg til",
+        "radio_url_label": "Strøm-URL:",
+        "radio_error_title": "Feil ved radioavspilling",
+        "radio_no_host": "Ingen IP konfigurert for Hegel-forsterkeren.",
+        "radio_upnp_unavailable": "UPnP/DLNA-tjeneste ikke funnet på forsterkeren ({host}).",
         "configure_ip": "Konfigurer IP",
         "new_ip": "Ny IP",
         "discover_ip": "Søk automatisk…",
@@ -321,6 +400,17 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "set_volume_ok": "Ustaw",
         "cancel": "Anuluj",
         "mute": "Wycisz",
+        "radios_menu": "Ulubione stacje",
+        "add_radio": "Dodaj stację…",
+        "stop_radio": "Zatrzymaj radio",
+        "clear_radios": "Wyczyść stacje",
+        "add_radio_title": "Dodaj ulubioną stację",
+        "add_radio_info": "Podaj nazwę i adres URL strumienia audio (HTTP/HTTPS):",
+        "add_radio_ok": "Dodaj",
+        "radio_url_label": "URL strumienia:",
+        "radio_error_title": "Błąd odtwarzania radia",
+        "radio_no_host": "Brak skonfigurowanego adresu IP wzmacniacza Hegel.",
+        "radio_upnp_unavailable": "Nie znaleziono usługi UPnP/DLNA na wzmacniaczu ({host}).",
         "configure_ip": "Konfiguruj IP",
         "new_ip": "Nowe IP",
         "discover_ip": "Wyszukaj automatycznie…",
@@ -353,6 +443,17 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "set_volume_ok": "Instellen",
         "cancel": "Annuleren",
         "mute": "Dempen",
+        "radios_menu": "Favoriete radio's",
+        "add_radio": "Radio toevoegen…",
+        "stop_radio": "Radio stoppen",
+        "clear_radios": "Radio's wissen",
+        "add_radio_title": "Favoriete radio toevoegen",
+        "add_radio_info": "Vul de naam en stream-URL in (HTTP/HTTPS):",
+        "add_radio_ok": "Toevoegen",
+        "radio_url_label": "Stream-URL:",
+        "radio_error_title": "Fout bij radio afspelen",
+        "radio_no_host": "Geen IP-adres voor de Hegel-versterker geconfigureerd.",
+        "radio_upnp_unavailable": "UPnP/DLNA-service niet gevonden op versterker ({host}).",
         "configure_ip": "IP configureren",
         "new_ip": "Nieuw IP",
         "discover_ip": "Automatisch zoeken…",
@@ -428,8 +529,32 @@ def _normalize_ip_entries(raw_ips: list, fallback_host: str = "") -> list[dict[s
     return entries
 
 
+def _normalize_radio_entries(raw_radios: list) -> list[dict[str, str]]:
+    entries: list[dict[str, str]] = []
+    seen: set[str] = set()
+    for item in raw_radios:
+        if not isinstance(item, dict):
+            continue
+        url = str(item.get("url", "") or "").strip()
+        name = str(item.get("name", "") or "").strip()
+        parsed = urlparse(url)
+        if parsed.scheme.lower() not in ("http", "https") or not parsed.netloc:
+            continue
+        if url not in seen:
+            seen.add(url)
+            entries.append({"name": name or parsed.netloc, "url": url})
+    return entries
+
+
 def load_config() -> dict:
-    data: dict = {"host": "", "port": DEFAULT_PORT, "ips": [], "language": DEFAULT_LANGUAGE}
+    data: dict = {
+        "host": "",
+        "port": DEFAULT_PORT,
+        "ips": [],
+        "language": DEFAULT_LANGUAGE,
+        "radios": [],
+        "active_radio": "",
+    }
     if CONFIG_PATH.exists():
         try:
             loaded = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
@@ -441,11 +566,15 @@ def load_config() -> dict:
     ips = _normalize_ip_entries(data.get("ips") or [], fallback_host=host)
     raw_lang = str(data.get("language", DEFAULT_LANGUAGE) or DEFAULT_LANGUAGE).strip().lower()
     language = raw_lang if raw_lang in SUPPORTED_LANGUAGES else DEFAULT_LANGUAGE
+    radios = _normalize_radio_entries(data.get("radios") or [])
+    active_radio = str(data.get("active_radio", "") or "").strip()
     return {
         "host": host,
         "port": int(data.get("port", DEFAULT_PORT)),
         "ips": ips,
         "language": language,
+        "radios": radios,
+        "active_radio": active_radio,
     }
 
 
@@ -455,6 +584,8 @@ def save_config(
     ips: list[dict[str, str]] | None = None,
     name: str | None = None,
     language: str | None = None,
+    radios: list[dict[str, str]] | None = None,
+    active_radio: str | None = None,
 ) -> None:
     host = host.strip()
     current = load_config()
@@ -464,6 +595,8 @@ def save_config(
     else:
         norm_lang = language.strip().lower()
         resolved_lang = norm_lang if norm_lang in SUPPORTED_LANGUAGES else DEFAULT_LANGUAGE
+    base_radios = current["radios"] if radios is None else _normalize_radio_entries(radios)
+    resolved_active_radio = current["active_radio"] if active_radio is None else active_radio.strip()
     if host:
         updated = False
         for entry in base_ips:
@@ -481,11 +614,17 @@ def save_config(
                 "port": port,
                 "ips": base_ips,
                 "language": resolved_lang,
+                "radios": base_radios,
+                "active_radio": resolved_active_radio,
             },
             indent=2,
         ),
         encoding="utf-8",
     )
+
+
+_AVTRANSPORT_CACHE: dict[str, str] = {}
+_AVTRANSPORT_CACHE_LOCK = threading.Lock()
 
 
 def _parse_ssdp_location(raw_packet: bytes) -> str:
@@ -496,6 +635,23 @@ def _parse_ssdp_location(raw_packet: bytes) -> str:
             if key.strip().lower() == "location":
                 return val.strip()
     return ""
+
+
+def _parse_upnp_avtransport_url(root: ET.Element, base_url: str) -> str | None:
+    for elem in root.iter():
+        if elem.tag.rsplit("}", 1)[-1].lower() != "service":
+            continue
+        service_type = ""
+        control_url = ""
+        for child in elem:
+            ctag = child.tag.rsplit("}", 1)[-1].lower()
+            if ctag == "servicetype" and child.text:
+                service_type = child.text.strip()
+            elif ctag == "controlurl" and child.text:
+                control_url = child.text.strip()
+        if "avtransport" in service_type.lower() and control_url:
+            return urljoin(base_url, control_url)
+    return None
 
 
 def _fetch_upnp_hegel_device(location: str, peer_ip: str) -> dict[str, str] | None:
@@ -519,6 +675,10 @@ def _fetch_upnp_hegel_device(location: str, peer_ip: str) -> dict[str, str] | No
     ip = urlparse(location).hostname or peer_ip
     if not ip:
         return None
+    control_url = _parse_upnp_avtransport_url(root, location)
+    if control_url:
+        with _AVTRANSPORT_CACHE_LOCK:
+            _AVTRANSPORT_CACHE[ip] = control_url
     name = fields.get("friendlyname") or fields.get("modelname") or DEFAULT_AMP_NAME
     return {"name": name, "ip": ip}
 
@@ -632,6 +792,166 @@ def discover_hegel_amplifiers(port: int = DEFAULT_PORT) -> list[dict[str, str]]:
             seen.add(ip)
             unique.append({"name": entry["name"] or DEFAULT_AMP_NAME, "ip": ip})
     return unique
+
+
+def discover_avtransport_url(host: str, *, force_refresh: bool = False) -> str | None:
+    """Find the UPnP AVTransport controlURL for a given Hegel amplifier IP."""
+    host = host.strip()
+    if not host:
+        return None
+    if not force_refresh:
+        with _AVTRANSPORT_CACHE_LOCK:
+            cached = _AVTRANSPORT_CACHE.get(host)
+        if cached:
+            return cached
+
+    _discover_via_ssdp(timeout=1.6)
+    with _AVTRANSPORT_CACHE_LOCK:
+        cached = _AVTRANSPORT_CACHE.get(host)
+    if cached:
+        return cached
+
+    for port in (38400, 49152, 49153, 8080):
+        for path in ("/description.xml", "/desc.xml", "/DeviceDescription.xml"):
+            location = f"http://{host}:{port}{path}"
+            try:
+                with urllib.request.urlopen(location, timeout=0.6) as resp:
+                    root = ET.fromstring(resp.read(65536))
+                control_url = _parse_upnp_avtransport_url(root, location)
+                if control_url:
+                    with _AVTRANSPORT_CACHE_LOCK:
+                        _AVTRANSPORT_CACHE[host] = control_url
+                    return control_url
+            except Exception:  # noqa: BLE001
+                continue
+    return None
+
+
+def _parse_playlist_url(body: str, base_url: str) -> str | None:
+    pls_match = re.search(r"(?im)^File\d+\s*=\s*(\S+)", body)
+    if pls_match:
+        return urljoin(base_url, pls_match.group(1).strip())
+    for raw_line in body.splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
+            continue
+        resolved = urljoin(base_url, line)
+        lowered = urlparse(resolved).path.lower()
+        if lowered.endswith((".ts", ".m4s")):
+            return None  # HLS media segment playlist; keep original playlist URL
+        return resolved
+    return None
+
+
+def _resolve_radio_stream(url: str, depth: int = 0) -> tuple[str, str]:
+    """Resolve playlists (.pls/.m3u) and HTTP redirects without draining live streams."""
+    if depth > 2:
+        return url, "audio/mpeg"
+    try:
+        req = urllib.request.Request(
+            url,
+            headers={"User-Agent": "HegelControl/1.0", "Icy-MetaData": "0"},
+        )
+        with urllib.request.urlopen(req, timeout=4.0) as resp:
+            final_url = resp.geturl() or url
+            ctype = (resp.headers.get_content_type() or "").lower()
+            path_lower = urlparse(final_url).path.lower()
+            is_playlist = (
+                ctype in ("audio/x-scpls", "audio/x-mpegurl", "audio/mpegurl", "application/pls+xml", "text/plain")
+                or path_lower.endswith((".pls", ".m3u", ".m3u8"))
+            )
+            if is_playlist:
+                body = resp.read(65536).decode("utf-8", errors="ignore")
+                extracted = _parse_playlist_url(body, final_url)
+                if extracted and extracted != final_url:
+                    return _resolve_radio_stream(extracted, depth + 1)
+                return final_url, "audio/mpeg"
+            if ctype.startswith("audio/") or ctype == "application/ogg":
+                return final_url, ctype
+            return final_url, "audio/mpeg"
+    except Exception:  # noqa: BLE001
+        return url, "audio/mpeg"
+
+
+def _send_upnp_soap(control_url: str, action: str, body_xml: str, timeout: float = 4.0) -> bytes:
+    service = "urn:schemas-upnp-org:service:AVTransport:1"
+    envelope = (
+        '<?xml version="1.0" encoding="utf-8"?>'
+        '<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/" '
+        's:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/">'
+        "<s:Body>"
+        f'<u:{action} xmlns:u="{service}">'
+        f"{body_xml}"
+        f"</u:{action}>"
+        "</s:Body>"
+        "</s:Envelope>"
+    ).encode("utf-8")
+    req = urllib.request.Request(
+        control_url,
+        data=envelope,
+        method="POST",
+        headers={
+            "Content-Type": 'text/xml; charset="utf-8"',
+            "SOAPAction": f'"{service}#{action}"',
+        },
+    )
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        return resp.read()
+
+
+def _build_didl_metadata(title: str, stream_url: str, mime_type: str) -> str:
+    safe_title = xml_escape(title or "Radio")
+    safe_url = xml_escape(stream_url, {'"': "&quot;"})
+    safe_mime = xml_escape(mime_type or "audio/mpeg", {'"': "&quot;"})
+    return (
+        '<DIDL-Lite xmlns="urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/" '
+        'xmlns:dc="http://purl.org/dc/elements/1.1/" '
+        'xmlns:upnp="urn:schemas-upnp-org:metadata-1-0/upnp/">'
+        '<item id="0" parentID="-1" restricted="false">'
+        f"<dc:title>{safe_title}</dc:title>"
+        "<upnp:class>object.item.audioItem.audioBroadcast</upnp:class>"
+        f'<res protocolInfo="http-get:*:{safe_mime}:*">{safe_url}</res>'
+        "</item>"
+        "</DIDL-Lite>"
+    )
+
+
+def play_radio_on_hegel(host: str, name: str, url: str) -> None:
+    """Cast a radio stream URL to a Hegel amplifier via UPnP AVTransport."""
+    stream_url, mime_type = _resolve_radio_stream(url)
+    didl = _build_didl_metadata(name, stream_url, mime_type)
+    set_uri_body = (
+        "<InstanceID>0</InstanceID>"
+        f"<CurrentURI>{xml_escape(stream_url)}</CurrentURI>"
+        f"<CurrentURIMetaData>{xml_escape(didl)}</CurrentURIMetaData>"
+    )
+    play_body = "<InstanceID>0</InstanceID><Speed>1</Speed>"
+
+    for attempt in range(2):
+        control_url = discover_avtransport_url(host, force_refresh=(attempt > 0))
+        if not control_url:
+            raise LookupError(host)
+        try:
+            try:
+                _send_upnp_soap(control_url, "Stop", "<InstanceID>0</InstanceID>", timeout=2.0)
+            except Exception:  # noqa: BLE001
+                pass
+            _send_upnp_soap(control_url, "SetAVTransportURI", set_uri_body)
+            _send_upnp_soap(control_url, "Play", play_body)
+            return
+        except (urllib.error.URLError, OSError):
+            with _AVTRANSPORT_CACHE_LOCK:
+                _AVTRANSPORT_CACHE.pop(host, None)
+            if attempt == 1:
+                raise
+
+
+def stop_radio_on_hegel(host: str) -> None:
+    """Stop active UPnP AVTransport playback on the Hegel amplifier."""
+    control_url = discover_avtransport_url(host)
+    if not control_url:
+        raise LookupError(host)
+    _send_upnp_soap(control_url, "Stop", "<InstanceID>0</InstanceID>")
 
 
 class HegelBridge:
@@ -931,6 +1251,7 @@ class HegelMenuApp(rumps.App):
         self.vol_down_item = rumps.MenuItem(self._tr("volume_down"), callback=self.on_volume_down)
         self.vol_set_item = rumps.MenuItem(self._tr("set_volume_menu"), callback=self.on_set_volume)
         self.mute_item = rumps.MenuItem(self._tr("mute"), callback=self.on_toggle_mute)
+        self.radios_menu = rumps.MenuItem(self._tr("radios_menu"))
         self.config_menu = rumps.MenuItem(self._tr("configure_ip"))
         self.language_menu = rumps.MenuItem(self._tr("language_menu"))
         self.quit_item = rumps.MenuItem(self._tr("quit"), callback=self.on_quit)
@@ -944,14 +1265,20 @@ class HegelMenuApp(rumps.App):
             self.vol_set_item,
             self.mute_item,
             None,
+            self.radios_menu,
             self.config_menu,
             self.language_menu,
             self.quit_item,
         ]
         self._ip_row_targets: list[_ActionTarget] = []
+        self._radio_row_targets: list[_ActionTarget] = []
         self._discovery_lock = threading.Lock()
         self._discovering = False
         self._pending_discovery: tuple[bool, list[dict[str, str]]] | None = None
+        self._radio_lock = threading.Lock()
+        self._radio_busy = False
+        self._pending_radio_result: tuple[str, str | None] | None = None
+        self._rebuild_radios_menu(cfg)
         self._rebuild_ip_menu(cfg)
         self._rebuild_language_menu()
         if cfg.get("host"):
@@ -979,40 +1306,88 @@ class HegelMenuApp(rumps.App):
         template = table.get(key) or TRANSLATIONS["en"].get(key, key)
         return template.format(**kwargs) if kwargs else template
 
-    def _make_ip_row_item(self, entry: dict[str, str], active: bool) -> rumps.MenuItem:
-        ip = entry["ip"]
-        name = entry.get("name") or DEFAULT_AMP_NAME
-        item = rumps.MenuItem(f"{name} ({ip})")
+    def _make_row_item(
+        self,
+        title: str,
+        active: bool,
+        on_select,
+        on_delete,
+        targets: list[_ActionTarget],
+    ) -> rumps.MenuItem:
+        item = rumps.MenuItem(title)
         row = NSView.alloc().initWithFrame_(NSMakeRect(0, 0, 260, 24))
-        label = f"✓ {name} ({ip})" if active else f"   {name} ({ip})"
-        ip_btn = NSButton.alloc().initWithFrame_(NSMakeRect(10, 1, 220, 22))
-        ip_btn.setTitle_(label)
-        ip_btn.setBordered_(False)
-        ip_btn.setAlignment_(NSTextAlignmentLeft)
-        ip_btn.setFont_(NSFont.menuFontOfSize_(13))
+        label = f"✓ {title}" if active else f"   {title}"
+        select_btn = NSButton.alloc().initWithFrame_(NSMakeRect(10, 1, 220, 22))
+        select_btn.setTitle_(label)
+        select_btn.setBordered_(False)
+        select_btn.setAlignment_(NSTextAlignmentLeft)
+        select_btn.setFont_(NSFont.menuFontOfSize_(13))
 
         def _select() -> None:
             menu = item._menuitem.menu()
             if menu is not None:
                 menu.cancelTracking()
-            self.on_select_ip(ip)
+            on_select()
 
-        ip_target = _ActionTarget.alloc().initWithCallback_(_select)
-        ip_btn.setTarget_(ip_target)
-        ip_btn.setAction_("clicked:")
+        select_target = _ActionTarget.alloc().initWithCallback_(_select)
+        select_btn.setTarget_(select_target)
+        select_btn.setAction_("clicked:")
         del_btn = NSButton.alloc().initWithFrame_(NSMakeRect(232, 2, 22, 20))
         del_btn.setTitle_("✕")
         del_btn.setBordered_(False)
         del_btn.setAlignment_(NSTextAlignmentCenter)
         del_btn.setFont_(NSFont.systemFontOfSize_(11))
-        del_target = _ActionTarget.alloc().initWithCallback_(lambda: self.on_delete_ip(ip))
+        del_target = _ActionTarget.alloc().initWithCallback_(on_delete)
         del_btn.setTarget_(del_target)
         del_btn.setAction_("clicked:")
-        self._ip_row_targets.extend([ip_target, del_target])
-        row.addSubview_(ip_btn)
+        targets.extend([select_target, del_target])
+        row.addSubview_(select_btn)
         row.addSubview_(del_btn)
         item._menuitem.setView_(row)
         return item
+
+    def _make_ip_row_item(self, entry: dict[str, str], active: bool) -> rumps.MenuItem:
+        ip = entry["ip"]
+        name = entry.get("name") or DEFAULT_AMP_NAME
+        return self._make_row_item(
+            f"{name} ({ip})",
+            active,
+            lambda: self.on_select_ip(ip),
+            lambda: self.on_delete_ip(ip),
+            self._ip_row_targets,
+        )
+
+    def _make_radio_row_item(self, entry: dict[str, str], active: bool) -> rumps.MenuItem:
+        url = entry["url"]
+        name = entry.get("name") or url
+        return self._make_row_item(
+            name,
+            active,
+            lambda: self.on_play_radio(entry),
+            lambda: self.on_delete_radio(url),
+            self._radio_row_targets,
+        )
+
+    def _rebuild_radios_menu(self, cfg: dict | None = None) -> None:
+        if cfg is None:
+            cfg = load_config()
+        active_radio = cfg.get("active_radio", "")
+        radios = cfg.get("radios", [])
+        self._radio_row_targets.clear()
+        if self.radios_menu._menu is not None:
+            self.radios_menu.clear()
+        self.radios_menu.add(rumps.MenuItem(self._tr("add_radio"), callback=self.on_add_radio))
+        self.radios_menu.add(rumps.MenuItem(self._tr("stop_radio"), callback=self.on_stop_radio))
+        if radios:
+            self.radios_menu.add(None)
+            for entry in radios:
+                self.radios_menu.add(
+                    self._make_radio_row_item(entry, entry["url"] == active_radio)
+                )
+            self.radios_menu.add(None)
+            self.radios_menu.add(
+                rumps.MenuItem(self._tr("clear_radios"), callback=self.on_clear_radios)
+            )
 
     def _rebuild_ip_menu(self, cfg: dict | None = None) -> None:
         if cfg is None:
@@ -1064,9 +1439,11 @@ class HegelMenuApp(rumps.App):
         self.vol_down_item.title = self._tr("volume_down")
         self.vol_set_item.title = self._tr("set_volume_menu")
         self.mute_item.title = self._tr("mute")
+        self.radios_menu.title = self._tr("radios_menu")
         self.config_menu.title = self._tr("configure_ip")
         self.language_menu.title = self._tr("language_menu")
         self.quit_item.title = self._tr("quit")
+        self._rebuild_radios_menu(cfg)
         self._rebuild_ip_menu(cfg)
         self._rebuild_language_menu()
         self._refresh_ui(None)
@@ -1132,6 +1509,157 @@ class HegelMenuApp(rumps.App):
     def on_discover_ip(self, _sender: rumps.MenuItem) -> None:
         self._start_discovery(manual=True)
 
+    def _consume_radio_result(self) -> None:
+        with self._radio_lock:
+            result = self._pending_radio_result
+            self._pending_radio_result = None
+        if result is None:
+            return
+        active_url, error_msg = result
+        cfg = load_config()
+        save_config(
+            cfg.get("host", ""),
+            int(cfg.get("port", DEFAULT_PORT)),
+            cfg.get("ips"),
+            active_radio=active_url,
+        )
+        self._rebuild_radios_menu()
+        if error_msg:
+            alert = NSAlert.alloc().init()
+            alert.setMessageText_(self._tr("radio_error_title"))
+            alert.setInformativeText_(error_msg)
+            alert.addButtonWithTitle_("OK")
+            NSApp.activateIgnoringOtherApps_(True)
+            alert.runModal()
+
+    def on_play_radio(self, entry: dict[str, str]) -> None:
+        host = self.bridge.snapshot()["host"] or load_config().get("host", "")
+        if not host:
+            alert = NSAlert.alloc().init()
+            alert.setMessageText_(self._tr("radio_error_title"))
+            alert.setInformativeText_(self._tr("radio_no_host"))
+            alert.addButtonWithTitle_("OK")
+            NSApp.activateIgnoringOtherApps_(True)
+            alert.runModal()
+            return
+        with self._radio_lock:
+            if self._radio_busy:
+                return
+            self._radio_busy = True
+
+        self.bridge.send_command("-p.1", expect_reply=False)
+        url = entry["url"]
+        name = entry.get("name") or url
+
+        def _worker() -> None:
+            err: str | None = None
+            active_url = url
+            try:
+                play_radio_on_hegel(host, name, url)
+            except LookupError:
+                active_url = ""
+                err = self._tr("radio_upnp_unavailable", host=host)
+            except Exception as exc:  # noqa: BLE001
+                active_url = ""
+                err = str(exc) or exc.__class__.__name__
+            with self._radio_lock:
+                self._radio_busy = False
+                self._pending_radio_result = (active_url, err)
+
+        threading.Thread(target=_worker, daemon=True).start()
+
+    def on_stop_radio(self, _sender: rumps.MenuItem) -> None:
+        host = self.bridge.snapshot()["host"] or load_config().get("host", "")
+        if not host:
+            return
+        with self._radio_lock:
+            if self._radio_busy:
+                return
+            self._radio_busy = True
+
+        def _worker() -> None:
+            err: str | None = None
+            try:
+                stop_radio_on_hegel(host)
+            except LookupError:
+                err = self._tr("radio_upnp_unavailable", host=host)
+            except Exception as exc:  # noqa: BLE001
+                err = str(exc) or exc.__class__.__name__
+            with self._radio_lock:
+                self._radio_busy = False
+                self._pending_radio_result = ("", err)
+
+        threading.Thread(target=_worker, daemon=True).start()
+
+    def on_add_radio(self, _sender: rumps.MenuItem) -> None:
+        cfg = load_config()
+        alert = NSAlert.alloc().init()
+        alert.setMessageText_(self._tr("add_radio_title"))
+        alert.setInformativeText_(self._tr("add_radio_info"))
+        alert.addButtonWithTitle_(self._tr("add_radio_ok"))
+        alert.addButtonWithTitle_(self._tr("cancel"))
+        accessory = NSView.alloc().initWithFrame_(NSMakeRect(0, 0, 320, 62))
+        name_label = NSTextField.labelWithString_(self._tr("name_label"))
+        name_label.setFrame_(NSMakeRect(0, 36, 90, 20))
+        name_field = NSTextField.alloc().initWithFrame_(NSMakeRect(94, 34, 226, 24))
+        name_field.setPlaceholderString_("FIP")
+        url_label = NSTextField.labelWithString_(self._tr("radio_url_label"))
+        url_label.setFrame_(NSMakeRect(0, 6, 90, 20))
+        url_field = NSTextField.alloc().initWithFrame_(NSMakeRect(94, 4, 226, 24))
+        url_field.setPlaceholderString_("https://icecast.radiofrance.fr/fip-hifi.aac")
+        accessory.addSubview_(name_label)
+        accessory.addSubview_(name_field)
+        accessory.addSubview_(url_label)
+        accessory.addSubview_(url_field)
+        alert.setAccessoryView_(accessory)
+        alert.window().setInitialFirstResponder_(name_field)
+        NSApp.activateIgnoringOtherApps_(True)
+        if alert.runModal() == 1000:  # NSAlertFirstButtonReturn
+            url = url_field.stringValue().strip()
+            name = name_field.stringValue().strip()
+            parsed = urlparse(url)
+            if parsed.scheme.lower() in ("http", "https") and parsed.netloc:
+                radios = list(cfg.get("radios", []))
+                updated = False
+                for entry in radios:
+                    if entry["url"] == url:
+                        entry["name"] = name or entry["name"]
+                        updated = True
+                        break
+                if not updated:
+                    radios.append({"name": name or parsed.netloc, "url": url})
+                save_config(
+                    cfg.get("host", ""),
+                    int(cfg.get("port", DEFAULT_PORT)),
+                    cfg.get("ips"),
+                    radios=radios,
+                )
+                self._rebuild_radios_menu()
+
+    def on_delete_radio(self, url: str) -> None:
+        cfg = load_config()
+        radios = [item for item in cfg.get("radios", []) if item["url"] != url]
+        active_radio = "" if cfg.get("active_radio", "") == url else cfg.get("active_radio", "")
+        save_config(
+            cfg.get("host", ""),
+            int(cfg.get("port", DEFAULT_PORT)),
+            cfg.get("ips"),
+            radios=radios,
+            active_radio=active_radio,
+        )
+        self._rebuild_radios_menu()
+
+    def on_clear_radios(self, _sender: rumps.MenuItem) -> None:
+        cfg = load_config()
+        save_config(
+            cfg.get("host", ""),
+            int(cfg.get("port", DEFAULT_PORT)),
+            cfg.get("ips"),
+            radios=[],
+            active_radio="",
+        )
+        self._rebuild_radios_menu()
+
     def _on_system_sleep(self) -> None:
         if self._sleeping:
             return
@@ -1155,6 +1683,7 @@ class HegelMenuApp(rumps.App):
 
     def _refresh_ui(self, _sender: rumps.Timer | None) -> None:
         self._consume_discovery_result()
+        self._consume_radio_result()
         with self._discovery_lock:
             discovering = self._discovering
         state = self.bridge.snapshot()
