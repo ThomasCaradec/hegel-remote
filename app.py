@@ -689,20 +689,18 @@ class _ActionTarget(NSObject):
 class _SleepWakeObserver(NSObject):
     """Objective-C observer for macOS sleep and wake notifications."""
 
-    def initWithCallbacks_(self, on_sleep, on_wake):  # noqa: N802
-        self = objc.super(_SleepWakeObserver, self).init()
-        if self is None:
-            return None
+    @objc.python_method
+    def configure(self, on_sleep, on_wake) -> _SleepWakeObserver:
         self._on_sleep = on_sleep
         self._on_wake = on_wake
         return self
 
     def onWillSleep_(self, _notification) -> None:  # noqa: N802
-        if self._on_sleep:
+        if getattr(self, "_on_sleep", None):
             self._on_sleep()
 
     def onDidWake_(self, _notification) -> None:  # noqa: N802
-        if self._on_wake:
+        if getattr(self, "_on_wake", None):
             self._on_wake()
 
 
@@ -763,7 +761,7 @@ class HegelMenuApp(rumps.App):
         self._volume_timer = rumps.Timer(self._poll_volume, VOLUME_REFRESH_INTERVAL)
         self._volume_timer.start()
         self._sleeping = False
-        self._sleep_observer = _SleepWakeObserver.alloc().initWithCallbacks_(
+        self._sleep_observer = _SleepWakeObserver.alloc().init().configure(
             self._on_system_sleep, self._on_system_wake
         )
         nc = NSWorkspace.sharedWorkspace().notificationCenter()
