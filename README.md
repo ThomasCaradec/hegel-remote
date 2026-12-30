@@ -14,6 +14,7 @@ Application macOS de barre de menus permettant de piloter un amplificateur Hegel
   - Affichage du volume (`0`–`99`) et de l'état muet (`🔇`) directement dans la barre de menus.
   - Contrôle via un curseur interactif, les actions `Volume +` / `Volume -`, la saisie directe (`Définir le volume…`) et `Mute`.
   - **Rafraîchissement périodique du volume toutes les 20 secondes** lorsque la connexion est active (en plus des mises à jour push de l'amplificateur).
+  - **Détection automatique de l'IP (Auto Discovery)** : recherche automatique via SSDP/UPnP (avec repli par sondage TCP sur le port `50001` du sous-réseau local) au démarrage si aucune IP n'est configurée, ou manuellement via `Configurer l'IP → Rechercher automatiquement…`.
   - **Multi-amplificateurs** : ajout de plusieurs couples nom / adresse IP, bascule rapide, suppression et historique sauvegardé dans `~/.hegel_control.json`.
   - **Interface multilingue** : détection automatique de la langue macOS et sélecteur dans le menu (Français, English, Español, Deutsch, Italiano, Svenska, Norsk, Polski, Nederlands).
 - **API HTTP locale (`127.0.0.1:50002`)** :

@@ -14,6 +14,7 @@ macOS menu bar application to control a Hegel amplifier on the local network via
   - Live volume (`0`–`99`) and mute state (`🔇`) directly in the menu bar.
   - Control via interactive slider, `Volume +` / `Volume -`, direct input (`Set volume…`), and `Mute`.
   - **Automatic volume refresh every 20 seconds** while connected (in addition to amplifier push updates).
+  - **Automatic IP discovery**: discovers Hegel amplifiers automatically via SSDP/UPnP (with a local subnet TCP port `50001` probe fallback) on startup when unconfigured, or on demand via `Configure IP → Auto-discover…`.
   - **Multiple amplifiers**: save multiple name / IP address pairs, switch quickly, delete entries, or clear history in `~/.hegel_control.json`.
   - **Multilingual UI**: automatic macOS system language detection plus an in-menu language selector (`Automatic`, Français, English, Español, Deutsch, Italiano, Svenska, Norsk, Polski, Nederlands).
 - **Local HTTP API (`127.0.0.1:50002`)**:

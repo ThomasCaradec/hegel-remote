@@ -2,11 +2,17 @@
 from __future__ import annotations
 
 import asyncio
+import ipaddress
 import json
 import locale
 import os
+import socket
 import threading
 import time
+import urllib.error
+import urllib.request
+import xml.etree.ElementTree as ET
+from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
@@ -93,6 +99,11 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "mute": "Mute",
         "configure_ip": "Configurer l'IP",
         "new_ip": "Nouvelle IP",
+        "discover_ip": "Rechercher automatiquement…",
+        "discovering": "Recherche d'un ampli Hegel…",
+        "discover_title": "Détection automatique Hegel",
+        "discover_found": "Amplificateur(s) détecté(s) :\n{devices}",
+        "discover_none": "Aucun amplificateur Hegel détecté sur le réseau local.",
         "clear_history": "Vider l'historique",
         "language_menu": "Langue",
         "lang_auto": "Automatique ({lang})",
@@ -120,6 +131,11 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "mute": "Mute",
         "configure_ip": "Configure IP",
         "new_ip": "New IP",
+        "discover_ip": "Auto-discover…",
+        "discovering": "Searching for Hegel amp…",
+        "discover_title": "Hegel Auto-Discovery",
+        "discover_found": "Detected amplifier(s):\n{devices}",
+        "discover_none": "No Hegel amplifier detected on the local network.",
         "clear_history": "Clear history",
         "language_menu": "Language",
         "lang_auto": "Automatic ({lang})",
@@ -147,6 +163,11 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "mute": "Silenciar",
         "configure_ip": "Configurar IP",
         "new_ip": "Nueva IP",
+        "discover_ip": "Buscar automáticamente…",
+        "discovering": "Buscando amplificador Hegel…",
+        "discover_title": "Detección automática Hegel",
+        "discover_found": "Amplificador(es) detectado(s):\n{devices}",
+        "discover_none": "No se detectó ningún amplificador Hegel en la red local.",
         "clear_history": "Borrar historial",
         "language_menu": "Idioma",
         "lang_auto": "Automático ({lang})",
@@ -174,6 +195,11 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "mute": "Stumm",
         "configure_ip": "IP konfigurieren",
         "new_ip": "Neue IP",
+        "discover_ip": "Automatisch suchen…",
+        "discovering": "Suche nach Hegel-Verstärker…",
+        "discover_title": "Hegel-Erkennung",
+        "discover_found": "Gefundene(r) Verstärker:\n{devices}",
+        "discover_none": "Kein Hegel-Verstärker im lokalen Netzwerk gefunden.",
         "clear_history": "Verlauf löschen",
         "language_menu": "Sprache",
         "lang_auto": "Automatisch ({lang})",
@@ -201,6 +227,11 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "mute": "Muto",
         "configure_ip": "Configura IP",
         "new_ip": "Nuovo IP",
+        "discover_ip": "Rileva automaticamente…",
+        "discovering": "Ricerca amplificatore Hegel…",
+        "discover_title": "Rilevamento automatico Hegel",
+        "discover_found": "Amplificatore/i rilevato/i:\n{devices}",
+        "discover_none": "Nessun amplificatore Hegel rilevato sulla rete locale.",
         "clear_history": "Cancella cronologia",
         "language_menu": "Lingua",
         "lang_auto": "Automatico ({lang})",
@@ -228,6 +259,11 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "mute": "Ljud av",
         "configure_ip": "Konfigurera IP",
         "new_ip": "Ny IP",
+        "discover_ip": "Sök automatiskt…",
+        "discovering": "Söker efter Hegel-förstärkare…",
+        "discover_title": "Automatisk Hegel-sökning",
+        "discover_found": "Hittade förstärkare:\n{devices}",
+        "discover_none": "Ingen Hegel-förstärkare hittades i det lokala nätverket.",
         "clear_history": "Rensa historik",
         "language_menu": "Språk",
         "lang_auto": "Automatisk ({lang})",
@@ -255,6 +291,11 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "mute": "Demp",
         "configure_ip": "Konfigurer IP",
         "new_ip": "Ny IP",
+        "discover_ip": "Søk automatisk…",
+        "discovering": "Søker etter Hegel-forsterker…",
+        "discover_title": "Automatisk Hegel-søk",
+        "discover_found": "Funnet forsterker(e):\n{devices}",
+        "discover_none": "Ingen Hegel-forsterker funnet på det lokale nettverket.",
         "clear_history": "Tøm historikk",
         "language_menu": "Språk",
         "lang_auto": "Automatisk ({lang})",
@@ -282,6 +323,11 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "mute": "Wycisz",
         "configure_ip": "Konfiguruj IP",
         "new_ip": "Nowe IP",
+        "discover_ip": "Wyszukaj automatycznie…",
+        "discovering": "Wyszukiwanie wzmacniacza Hegel…",
+        "discover_title": "Automatyczne wykrywanie Hegel",
+        "discover_found": "Wykryte wzmacniacze:\n{devices}",
+        "discover_none": "Nie wykryto wzmacniacza Hegel w sieci lokalnej.",
         "clear_history": "Wyczyść historię",
         "language_menu": "Język",
         "lang_auto": "Automatyczny ({lang})",
@@ -309,6 +355,11 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "mute": "Dempen",
         "configure_ip": "IP configureren",
         "new_ip": "Nieuw IP",
+        "discover_ip": "Automatisch zoeken…",
+        "discovering": "Zoeken naar Hegel-versterker…",
+        "discover_title": "Hegel automatisch detecteren",
+        "discover_found": "Gevonden versterker(s):\n{devices}",
+        "discover_none": "Geen Hegel-versterker gevonden in het lokale netwerk.",
         "clear_history": "Geschiedenis wissen",
         "language_menu": "Taal",
         "lang_auto": "Automatisch ({lang})",
@@ -435,6 +486,152 @@ def save_config(
         ),
         encoding="utf-8",
     )
+
+
+def _parse_ssdp_location(raw_packet: bytes) -> str:
+    text = raw_packet.decode("utf-8", errors="ignore")
+    for line in text.splitlines():
+        if ":" in line:
+            key, val = line.split(":", 1)
+            if key.strip().lower() == "location":
+                return val.strip()
+    return ""
+
+
+def _fetch_upnp_hegel_device(location: str, peer_ip: str) -> dict[str, str] | None:
+    try:
+        with urllib.request.urlopen(location, timeout=1.5) as resp:
+            xml_bytes = resp.read(65536)
+        root = ET.fromstring(xml_bytes)
+    except Exception:  # noqa: BLE001
+        return None
+
+    fields: dict[str, str] = {}
+    for elem in root.iter():
+        tag = elem.tag.rsplit("}", 1)[-1].lower()
+        if tag in ("manufacturer", "friendlyname", "modelname") and elem.text:
+            fields.setdefault(tag, elem.text.strip())
+
+    combined = " ".join(fields.values()).lower()
+    if "hegel" not in combined:
+        return None
+
+    ip = urlparse(location).hostname or peer_ip
+    if not ip:
+        return None
+    name = fields.get("friendlyname") or fields.get("modelname") or DEFAULT_AMP_NAME
+    return {"name": name, "ip": ip}
+
+
+def _discover_via_ssdp(timeout: float = 2.0) -> list[dict[str, str]]:
+    msg = (
+        "M-SEARCH * HTTP/1.1\r\n"
+        "HOST: 239.255.255.250:1900\r\n"
+        'MAN: "ssdp:discover"\r\n'
+        "MX: 2\r\n"
+        "ST: ssdp:all\r\n"
+        "\r\n"
+    ).encode("ascii")
+    locations: dict[str, str] = {}
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM, socket.IPPROTO_UDP)
+    try:
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        sock.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_TTL, 2)
+        sock.settimeout(0.3)
+        for _ in range(2):
+            sock.sendto(msg, ("239.255.255.250", 1900))
+            time.sleep(0.05)
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            try:
+                data, addr = sock.recvfrom(4096)
+            except TimeoutError:
+                continue
+            except OSError:
+                break
+            loc = _parse_ssdp_location(data)
+            if loc and loc not in locations:
+                locations[loc] = addr[0]
+    except OSError:
+        return []
+    finally:
+        sock.close()
+
+    if not locations:
+        return []
+
+    results: list[dict[str, str]] = []
+    with ThreadPoolExecutor(max_workers=min(8, len(locations))) as pool:
+        futures = [pool.submit(_fetch_upnp_hegel_device, loc, peer) for loc, peer in locations.items()]
+        for fut in futures:
+            item = fut.result()
+            if item:
+                results.append(item)
+    return results
+
+
+def _get_local_ipv4() -> str | None:
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        sock.connect(("192.0.2.1", 80))
+        ip = sock.getsockname()[0]
+        return None if ip.startswith("127.") else ip
+    except OSError:
+        return None
+    finally:
+        sock.close()
+
+
+def _probe_hegel_port(ip: str, port: int = DEFAULT_PORT) -> dict[str, str] | None:
+    sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    sock.settimeout(0.4)
+    try:
+        sock.connect((ip, port))
+        sock.sendall((COMMANDS["volume_query"] + "\r").encode("ascii"))
+        sock.settimeout(0.6)
+        raw = sock.recv(128).decode("ascii", errors="ignore")
+    except OSError:
+        return None
+    finally:
+        sock.close()
+
+    for line in raw.replace("\n", "\r").split("\r"):
+        cleaned = line.strip()
+        if not cleaned:
+            continue
+        update = parse_reply_message(cleaned)
+        if (update and (update.volume is not None or update.mute is not None)) or cleaned.startswith("-v."):
+            return {"name": DEFAULT_AMP_NAME, "ip": ip}
+    return None
+
+
+def _scan_hegel_subnet(port: int = DEFAULT_PORT) -> list[dict[str, str]]:
+    local_ip = _get_local_ipv4()
+    if not local_ip:
+        return []
+    net = ipaddress.IPv4Network(f"{local_ip}/24", strict=False)
+    candidates = [str(host) for host in net.hosts() if str(host) != local_ip]
+    found: list[dict[str, str]] = []
+    with ThreadPoolExecutor(max_workers=64) as pool:
+        for item in pool.map(lambda ip: _probe_hegel_port(ip, port), candidates):
+            if item:
+                found.append(item)
+    return found
+
+
+def discover_hegel_amplifiers(port: int = DEFAULT_PORT) -> list[dict[str, str]]:
+    """Discover Hegel amplifiers via SSDP/UPnP, with TCP port 50001 subnet fallback."""
+    discovered = _discover_via_ssdp(timeout=1.8)
+    if not discovered:
+        discovered = _scan_hegel_subnet(port=port)
+    unique: list[dict[str, str]] = []
+    seen: set[str] = set()
+    for entry in discovered:
+        ip = entry["ip"].strip()
+        if ip and ip not in seen:
+            seen.add(ip)
+            unique.append({"name": entry["name"] or DEFAULT_AMP_NAME, "ip": ip})
+    return unique
 
 
 class HegelBridge:
@@ -752,10 +949,15 @@ class HegelMenuApp(rumps.App):
             self.quit_item,
         ]
         self._ip_row_targets: list[_ActionTarget] = []
+        self._discovery_lock = threading.Lock()
+        self._discovering = False
+        self._pending_discovery: tuple[bool, list[dict[str, str]]] | None = None
         self._rebuild_ip_menu(cfg)
         self._rebuild_language_menu()
         if cfg.get("host"):
             self.bridge.connect(cfg["host"], int(cfg.get("port", DEFAULT_PORT)))
+        else:
+            self._start_discovery(manual=False)
         self._timer = rumps.Timer(self._refresh_ui, 0.5)
         self._timer.start()
         self._volume_timer = rumps.Timer(self._poll_volume, VOLUME_REFRESH_INTERVAL)
@@ -821,6 +1023,7 @@ class HegelMenuApp(rumps.App):
         if self.config_menu._menu is not None:
             self.config_menu.clear()
         self.config_menu.add(rumps.MenuItem(self._tr("new_ip"), callback=self.on_new_ip))
+        self.config_menu.add(rumps.MenuItem(self._tr("discover_ip"), callback=self.on_discover_ip))
         if ips:
             self.config_menu.add(None)
             for entry in ips:
@@ -868,6 +1071,67 @@ class HegelMenuApp(rumps.App):
         self._rebuild_language_menu()
         self._refresh_ui(None)
 
+    def _start_discovery(self, *, manual: bool) -> None:
+        with self._discovery_lock:
+            if self._discovering:
+                return
+            self._discovering = True
+
+        def _worker() -> None:
+            found = discover_hegel_amplifiers(DEFAULT_PORT)
+            with self._discovery_lock:
+                self._discovering = False
+                self._pending_discovery = (manual, found)
+
+        threading.Thread(target=_worker, daemon=True).start()
+
+    def _consume_discovery_result(self) -> None:
+        with self._discovery_lock:
+            pending = self._pending_discovery
+            self._pending_discovery = None
+        if pending is None:
+            return
+        manual, found = pending
+        if found:
+            cfg = load_config()
+            existing_ips = list(cfg.get("ips", []))
+            known = {entry["ip"] for entry in existing_ips}
+            for entry in found:
+                if entry["ip"] not in known:
+                    existing_ips.append(entry)
+                    known.add(entry["ip"])
+            current_host = cfg.get("host", "")
+            port = int(cfg.get("port", DEFAULT_PORT))
+            target_host = current_host
+            should_connect = False
+            if not current_host:
+                target_host = found[0]["ip"]
+                should_connect = True
+            elif manual and not self.bridge.snapshot()["connected"]:
+                target_host = found[0]["ip"]
+                should_connect = True
+            save_config(target_host, port, existing_ips)
+            self._rebuild_ip_menu()
+            if should_connect:
+                self.bridge.connect(target_host, port)
+        if manual:
+            self._show_discovery_alert(found)
+
+    def _show_discovery_alert(self, found: list[dict[str, str]]) -> None:
+        alert = NSAlert.alloc().init()
+        alert.setMessageText_(self._tr("discover_title"))
+        if found:
+            devices = "\n".join(f"• {d['name']} ({d['ip']})" for d in found)
+            alert.setInformativeText_(self._tr("discover_found", devices=devices))
+        else:
+            alert.setInformativeText_(self._tr("discover_none"))
+        alert.addButtonWithTitle_("OK")
+        NSApp.activateIgnoringOtherApps_(True)
+        alert.runModal()
+
+    def on_discover_ip(self, _sender: rumps.MenuItem) -> None:
+        self._start_discovery(manual=True)
+
     def _on_system_sleep(self) -> None:
         if self._sleeping:
             return
@@ -890,13 +1154,16 @@ class HegelMenuApp(rumps.App):
         self.bridge.refresh_volume()
 
     def _refresh_ui(self, _sender: rumps.Timer | None) -> None:
+        self._consume_discovery_result()
+        with self._discovery_lock:
+            discovering = self._discovering
         state = self.bridge.snapshot()
         host = state["host"]
         new_slider_val: int | None = None
         new_mute: bool | None = None
         if not host:
             new_title = " --"
-            new_status = self._tr("no_ip")
+            new_status = self._tr("discovering") if discovering else self._tr("no_ip")
             new_vol_label = self._tr("volume_unknown")
         elif state["connected"]:
             dragging = (time.monotonic() - self._last_slider_ts) <= 1.0 and self._last_slider_val is not None
@@ -906,7 +1173,9 @@ class HegelMenuApp(rumps.App):
             new_vol_label = (
                 self._tr("volume_value", vol=vol) if vol is not None else self._tr("volume_unknown")
             )
-            new_status = self._tr("connected", host=host)
+            new_status = (
+                self._tr("discovering") if discovering else self._tr("connected", host=host)
+            )
             new_mute = bool(state["mute"])
             if not dragging and vol is not None:
                 new_slider_val = vol
@@ -914,8 +1183,10 @@ class HegelMenuApp(rumps.App):
             new_title = " ✕"
             new_vol_label = self._tr("volume_unknown")
             err = state["last_error"]
-            new_status = self._tr("disconnected", host=host) + (
-                f" — {err}" if err else ""
+            new_status = (
+                self._tr("discovering")
+                if discovering
+                else self._tr("disconnected", host=host) + (f" — {err}" if err else "")
             )
             new_mute = False
 
