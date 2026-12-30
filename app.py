@@ -16,7 +16,7 @@ import xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, urljoin, urlparse
+from urllib.parse import parse_qs, urlencode, urljoin, urlparse
 from xml.sax.saxutils import escape as xml_escape
 
 import objc
@@ -28,6 +28,7 @@ from AppKit import (
     NSFont,
     NSMakeRect,
     NSObject,
+    NSPopUpButton,
     NSTextAlignmentCenter,
     NSTextAlignmentLeft,
     NSTextField,
@@ -100,6 +101,17 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "cancel": "Annuler",
         "mute": "Mute",
         "radios_menu": "Radios favorites",
+        "search_radio": "Rechercher une radio en ligne…",
+        "searching_radio": "Recherche de radios…",
+        "search_radio_title": "Bibliothèque de radios en ligne",
+        "search_radio_info": "Recherche une station par nom ou genre (et pays optionnel) :",
+        "search_radio_btn": "Rechercher",
+        "search_query_label": "Recherche :",
+        "search_country_label": "Pays (code) :",
+        "pick_radio_info": "Sélectionne une station ({count} résultat(s)) :",
+        "add_and_play": "Ajouter et écouter",
+        "search_radio_none": "Aucune station trouvée pour cette recherche.",
+        "search_radio_error": "Impossible de joindre l'annuaire Radio Browser ({err}).",
         "add_radio": "Ajouter une radio…",
         "stop_radio": "Arrêter la radio",
         "clear_radios": "Vider les radios",
@@ -143,6 +155,17 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "cancel": "Cancel",
         "mute": "Mute",
         "radios_menu": "Favorite Radios",
+        "search_radio": "Search online radios…",
+        "searching_radio": "Searching radios…",
+        "search_radio_title": "Online Radio Directory",
+        "search_radio_info": "Search by station name or genre (and optional country):",
+        "search_radio_btn": "Search",
+        "search_query_label": "Search:",
+        "search_country_label": "Country code:",
+        "pick_radio_info": "Select a station ({count} result(s)):",
+        "add_and_play": "Add & Play",
+        "search_radio_none": "No stations found for this search.",
+        "search_radio_error": "Unable to reach Radio Browser directory ({err}).",
         "add_radio": "Add radio…",
         "stop_radio": "Stop radio",
         "clear_radios": "Clear radios",
@@ -186,6 +209,17 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "cancel": "Cancelar",
         "mute": "Silenciar",
         "radios_menu": "Radios favoritas",
+        "search_radio": "Buscar radios en línea…",
+        "searching_radio": "Buscando radios…",
+        "search_radio_title": "Directorio de radios en línea",
+        "search_radio_info": "Busca por nombre o género (y país opcional):",
+        "search_radio_btn": "Buscar",
+        "search_query_label": "Búsqueda:",
+        "search_country_label": "País (código):",
+        "pick_radio_info": "Selecciona una emisora ({count} resultado(s)):",
+        "add_and_play": "Añadir y escuchar",
+        "search_radio_none": "No se encontraron emisoras.",
+        "search_radio_error": "No se pudo conectar al directorio Radio Browser ({err}).",
         "add_radio": "Añadir radio…",
         "stop_radio": "Detener radio",
         "clear_radios": "Borrar radios",
@@ -229,6 +263,17 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "cancel": "Abbrechen",
         "mute": "Stumm",
         "radios_menu": "Lieblingsradios",
+        "search_radio": "Online-Radios suchen…",
+        "searching_radio": "Radiosuche läuft…",
+        "search_radio_title": "Online-Radioverzeichnis",
+        "search_radio_info": "Nach Sendername oder Genre suchen (Land optional):",
+        "search_radio_btn": "Suchen",
+        "search_query_label": "Suche:",
+        "search_country_label": "Ländercode:",
+        "pick_radio_info": "Sender auswählen ({count} Ergebnis(se)):",
+        "add_and_play": "Hinzufügen & abspielen",
+        "search_radio_none": "Keine Sender gefunden.",
+        "search_radio_error": "Radio-Browser-Verzeichnis nicht erreichbar ({err}).",
         "add_radio": "Radio hinzufügen…",
         "stop_radio": "Radio stoppen",
         "clear_radios": "Radios löschen",
@@ -272,6 +317,17 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "cancel": "Annulla",
         "mute": "Muto",
         "radios_menu": "Radio preferite",
+        "search_radio": "Cerca radio online…",
+        "searching_radio": "Ricerca radio…",
+        "search_radio_title": "Elenco radio online",
+        "search_radio_info": "Cerca per nome o genere (e paese opzionale):",
+        "search_radio_btn": "Cerca",
+        "search_query_label": "Ricerca:",
+        "search_country_label": "Paese (codice):",
+        "pick_radio_info": "Seleziona una stazione ({count} risultato/i):",
+        "add_and_play": "Aggiungi e ascolta",
+        "search_radio_none": "Nessuna stazione trovata.",
+        "search_radio_error": "Impossibile contattare Radio Browser ({err}).",
         "add_radio": "Aggiungi radio…",
         "stop_radio": "Ferma radio",
         "clear_radios": "Cancella radio",
@@ -315,6 +371,17 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "cancel": "Avbryt",
         "mute": "Ljud av",
         "radios_menu": "Favoritradio",
+        "search_radio": "Sök webbradio…",
+        "searching_radio": "Söker radiokanaler…",
+        "search_radio_title": "Webbradiokatalog",
+        "search_radio_info": "Sök efter kanalnamn eller genre (och valfritt land):",
+        "search_radio_btn": "Sök",
+        "search_query_label": "Sök:",
+        "search_country_label": "Landskod:",
+        "pick_radio_info": "Välj en kanal ({count} träff(ar)):",
+        "add_and_play": "Lägg till och spela",
+        "search_radio_none": "Inga kanaler hittades.",
+        "search_radio_error": "Kunde inte nå Radio Browser ({err}).",
         "add_radio": "Lägg till radio…",
         "stop_radio": "Stoppa radio",
         "clear_radios": "Rensa radio",
@@ -358,6 +425,17 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "cancel": "Avbryt",
         "mute": "Demp",
         "radios_menu": "Favorittradio",
+        "search_radio": "Søk nettradio…",
+        "searching_radio": "Søker etter radio…",
+        "search_radio_title": "Nettradiokatalog",
+        "search_radio_info": "Søk etter kanalnavn eller sjanger (og valgfritt land):",
+        "search_radio_btn": "Søk",
+        "search_query_label": "Søk:",
+        "search_country_label": "Landskode:",
+        "pick_radio_info": "Velg en kanal ({count} treff):",
+        "add_and_play": "Legg til og spill",
+        "search_radio_none": "Ingen kanaler funnet.",
+        "search_radio_error": "Kunne ikke nå Radio Browser ({err}).",
         "add_radio": "Legg til radio…",
         "stop_radio": "Stopp radio",
         "clear_radios": "Tøm radioer",
@@ -401,6 +479,17 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "cancel": "Anuluj",
         "mute": "Wycisz",
         "radios_menu": "Ulubione stacje",
+        "search_radio": "Szukaj radia online…",
+        "searching_radio": "Wyszukiwanie stacji…",
+        "search_radio_title": "Katalog stacji radiowych",
+        "search_radio_info": "Szukaj po nazwie lub gatunku (opcjonalnie kraj):",
+        "search_radio_btn": "Szukaj",
+        "search_query_label": "Szukaj:",
+        "search_country_label": "Kod kraju:",
+        "pick_radio_info": "Wybierz stację ({count} wynik(ów)):",
+        "add_and_play": "Dodaj i odtwórz",
+        "search_radio_none": "Nie znaleziono stacji.",
+        "search_radio_error": "Nie można połączyć z katalogiem Radio Browser ({err}).",
         "add_radio": "Dodaj stację…",
         "stop_radio": "Zatrzymaj radio",
         "clear_radios": "Wyczyść stacje",
@@ -444,6 +533,17 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "cancel": "Annuleren",
         "mute": "Dempen",
         "radios_menu": "Favoriete radio's",
+        "search_radio": "Online radio zoeken…",
+        "searching_radio": "Radio's zoeken…",
+        "search_radio_title": "Online radiogids",
+        "search_radio_info": "Zoek op zendernaam of genre (en optioneel land):",
+        "search_radio_btn": "Zoeken",
+        "search_query_label": "Zoeken:",
+        "search_country_label": "Landcode:",
+        "pick_radio_info": "Selecteer een zender ({count} resultaat/resultaten):",
+        "add_and_play": "Toevoegen en afspelen",
+        "search_radio_none": "Geen zenders gevonden.",
+        "search_radio_error": "Kan Radio Browser-gids niet bereiken ({err}).",
         "add_radio": "Radio toevoegen…",
         "stop_radio": "Radio stoppen",
         "clear_radios": "Radio's wissen",
@@ -954,6 +1054,83 @@ def stop_radio_on_hegel(host: str) -> None:
     _send_upnp_soap(control_url, "Stop", "<InstanceID>0</InstanceID>")
 
 
+RADIO_BROWSER_SERVERS = (
+    "de1.api.radio-browser.info",
+    "fi1.api.radio-browser.info",
+    "at1.api.radio-browser.info",
+)
+
+
+def _fetch_radio_browser_json(params: dict[str, str], timeout: float = 5.0) -> list[dict]:
+    qs = urlencode(params)
+    last_exc: Exception | None = None
+    for server in RADIO_BROWSER_SERVERS:
+        url = f"https://{server}/json/stations/search?{qs}"
+        req = urllib.request.Request(url, headers={"User-Agent": "HegelControl/1.0"})
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                data = json.loads(resp.read(524288).decode("utf-8", errors="ignore"))
+            if isinstance(data, list):
+                return data
+        except Exception as exc:  # noqa: BLE001
+            last_exc = exc
+            continue
+    if last_exc is not None:
+        raise last_exc
+    return []
+
+
+def search_radio_stations(
+    query: str = "", country: str = "", limit: int = 25
+) -> list[dict[str, str]]:
+    """Search stations from the online Radio Browser directory."""
+    query = query.strip()
+    country = country.strip().upper()
+    base_params: dict[str, str] = {
+        "hidebroken": "true",
+        "order": "clickcount",
+        "reverse": "true",
+        "limit": str(limit),
+    }
+    if len(country) == 2 and country.isalpha():
+        base_params["countrycode"] = country
+
+    raw_items: list[dict] = []
+    if query:
+        raw_items = _fetch_radio_browser_json({**base_params, "name": query})
+        if not raw_items:
+            raw_items = _fetch_radio_browser_json({**base_params, "tag": query})
+    else:
+        raw_items = _fetch_radio_browser_json(base_params)
+
+    stations: list[dict[str, str]] = []
+    seen_urls: set[str] = set()
+    # Prefer direct non-HLS streams for better UPnP/DLNA compatibility on Hegel.
+    ordered = sorted(raw_items, key=lambda item: 1 if item.get("hls") == 1 else 0)
+    for item in ordered:
+        url = str(item.get("url_resolved") or item.get("url") or "").strip()
+        parsed = urlparse(url)
+        if parsed.scheme.lower() not in ("http", "https") or not parsed.netloc:
+            continue
+        if url in seen_urls:
+            continue
+        seen_urls.add(url)
+        name = str(item.get("name") or "").strip() or parsed.netloc
+        cc = str(item.get("countrycode") or "").strip().upper()
+        codec = str(item.get("codec") or "").strip().upper()
+        bitrate = int(item.get("bitrate") or 0)
+        stations.append(
+            {
+                "name": name,
+                "url": url,
+                "country": cc,
+                "codec": codec,
+                "bitrate": str(bitrate) if bitrate > 0 else "",
+            }
+        )
+    return stations
+
+
 class HegelBridge:
     """Runs HegelClient on a background asyncio thread."""
 
@@ -1277,7 +1454,9 @@ class HegelMenuApp(rumps.App):
         self._pending_discovery: tuple[bool, list[dict[str, str]]] | None = None
         self._radio_lock = threading.Lock()
         self._radio_busy = False
+        self._radio_searching = False
         self._pending_radio_result: tuple[str, str | None] | None = None
+        self._pending_radio_search: tuple[list[dict[str, str]], str | None] | None = None
         self._rebuild_radios_menu(cfg)
         self._rebuild_ip_menu(cfg)
         self._rebuild_language_menu()
@@ -1376,6 +1555,7 @@ class HegelMenuApp(rumps.App):
         self._radio_row_targets.clear()
         if self.radios_menu._menu is not None:
             self.radios_menu.clear()
+        self.radios_menu.add(rumps.MenuItem(self._tr("search_radio"), callback=self.on_search_radio))
         self.radios_menu.add(rumps.MenuItem(self._tr("add_radio"), callback=self.on_add_radio))
         self.radios_menu.add(rumps.MenuItem(self._tr("stop_radio"), callback=self.on_stop_radio))
         if radios:
@@ -1591,8 +1771,129 @@ class HegelMenuApp(rumps.App):
 
         threading.Thread(target=_worker, daemon=True).start()
 
-    def on_add_radio(self, _sender: rumps.MenuItem) -> None:
+    def _save_radio_favorite(self, name: str, url: str) -> dict[str, str] | None:
+        url = url.strip()
+        name = name.strip()
+        parsed = urlparse(url)
+        if parsed.scheme.lower() not in ("http", "https") or not parsed.netloc:
+            return None
         cfg = load_config()
+        radios = list(cfg.get("radios", []))
+        saved_entry = {"name": name or parsed.netloc, "url": url}
+        updated = False
+        for entry in radios:
+            if entry["url"] == url:
+                if name:
+                    entry["name"] = name
+                saved_entry = entry
+                updated = True
+                break
+        if not updated:
+            radios.append(saved_entry)
+        save_config(
+            cfg.get("host", ""),
+            int(cfg.get("port", DEFAULT_PORT)),
+            cfg.get("ips"),
+            radios=radios,
+        )
+        self._rebuild_radios_menu()
+        return saved_entry
+
+    def _consume_radio_search(self) -> None:
+        with self._radio_lock:
+            pending = self._pending_radio_search
+            self._pending_radio_search = None
+        if pending is None:
+            return
+        stations, error_msg = pending
+        if error_msg:
+            alert = NSAlert.alloc().init()
+            alert.setMessageText_(self._tr("search_radio_title"))
+            alert.setInformativeText_(self._tr("search_radio_error", err=error_msg))
+            alert.addButtonWithTitle_("OK")
+            NSApp.activateIgnoringOtherApps_(True)
+            alert.runModal()
+            return
+        if not stations:
+            alert = NSAlert.alloc().init()
+            alert.setMessageText_(self._tr("search_radio_title"))
+            alert.setInformativeText_(self._tr("search_radio_none"))
+            alert.addButtonWithTitle_("OK")
+            NSApp.activateIgnoringOtherApps_(True)
+            alert.runModal()
+            return
+        self._show_radio_search_results(stations)
+
+    def _show_radio_search_results(self, stations: list[dict[str, str]]) -> None:
+        alert = NSAlert.alloc().init()
+        alert.setMessageText_(self._tr("search_radio_title"))
+        alert.setInformativeText_(self._tr("pick_radio_info", count=len(stations)))
+        alert.addButtonWithTitle_(self._tr("add_and_play"))
+        alert.addButtonWithTitle_(self._tr("add_radio_ok"))
+        alert.addButtonWithTitle_(self._tr("cancel"))
+        popup = NSPopUpButton.alloc().initWithFrame_pullsDown_(NSMakeRect(0, 0, 380, 26), False)
+        for st in stations:
+            meta_parts = [p for p in (st.get("country"), st.get("codec")) if p]
+            if st.get("bitrate"):
+                meta_parts.append(f"{st['bitrate']} kbps")
+            suffix = f" ({' · '.join(meta_parts)})" if meta_parts else ""
+            popup.addItemWithTitle_(f"{st['name']}{suffix}")
+        alert.setAccessoryView_(popup)
+        NSApp.activateIgnoringOtherApps_(True)
+        resp = alert.runModal()
+        if resp in (1000, 1001):
+            idx = int(popup.indexOfSelectedItem())
+            if 0 <= idx < len(stations):
+                chosen = stations[idx]
+                saved = self._save_radio_favorite(chosen["name"], chosen["url"])
+                if saved and resp == 1000:
+                    self.on_play_radio(saved)
+
+    def on_search_radio(self, _sender: rumps.MenuItem) -> None:
+        with self._radio_lock:
+            if self._radio_searching:
+                return
+        alert = NSAlert.alloc().init()
+        alert.setMessageText_(self._tr("search_radio_title"))
+        alert.setInformativeText_(self._tr("search_radio_info"))
+        alert.addButtonWithTitle_(self._tr("search_radio_btn"))
+        alert.addButtonWithTitle_(self._tr("cancel"))
+        accessory = NSView.alloc().initWithFrame_(NSMakeRect(0, 0, 320, 62))
+        query_label = NSTextField.labelWithString_(self._tr("search_query_label"))
+        query_label.setFrame_(NSMakeRect(0, 36, 100, 20))
+        query_field = NSTextField.alloc().initWithFrame_(NSMakeRect(104, 34, 216, 24))
+        query_field.setPlaceholderString_("FIP, Jazz, France Inter…")
+        country_label = NSTextField.labelWithString_(self._tr("search_country_label"))
+        country_label.setFrame_(NSMakeRect(0, 6, 100, 20))
+        country_field = NSTextField.alloc().initWithFrame_(NSMakeRect(104, 4, 216, 24))
+        country_field.setPlaceholderString_("FR, GB, US…")
+        accessory.addSubview_(query_label)
+        accessory.addSubview_(query_field)
+        accessory.addSubview_(country_label)
+        accessory.addSubview_(country_field)
+        alert.setAccessoryView_(accessory)
+        alert.window().setInitialFirstResponder_(query_field)
+        NSApp.activateIgnoringOtherApps_(True)
+        if alert.runModal() == 1000:  # NSAlertFirstButtonReturn
+            query = query_field.stringValue().strip()
+            country = country_field.stringValue().strip()
+            with self._radio_lock:
+                self._radio_searching = True
+
+            def _worker() -> None:
+                stations: list[dict[str, str]] = []
+                err: str | None = None
+                try:
+                    stations = search_radio_stations(query=query, country=country)
+                except Exception as exc:  # noqa: BLE001
+                    err = str(exc) or exc.__class__.__name__
+                with self._radio_lock:
+                    self._radio_searching = False
+                    self._pending_radio_search = (stations, err)
+
+            threading.Thread(target=_worker, daemon=True).start()
+
+    def on_add_radio(self, _sender: rumps.MenuItem) -> None:
         alert = NSAlert.alloc().init()
         alert.setMessageText_(self._tr("add_radio_title"))
         alert.setInformativeText_(self._tr("add_radio_info"))
@@ -1615,26 +1916,7 @@ class HegelMenuApp(rumps.App):
         alert.window().setInitialFirstResponder_(name_field)
         NSApp.activateIgnoringOtherApps_(True)
         if alert.runModal() == 1000:  # NSAlertFirstButtonReturn
-            url = url_field.stringValue().strip()
-            name = name_field.stringValue().strip()
-            parsed = urlparse(url)
-            if parsed.scheme.lower() in ("http", "https") and parsed.netloc:
-                radios = list(cfg.get("radios", []))
-                updated = False
-                for entry in radios:
-                    if entry["url"] == url:
-                        entry["name"] = name or entry["name"]
-                        updated = True
-                        break
-                if not updated:
-                    radios.append({"name": name or parsed.netloc, "url": url})
-                save_config(
-                    cfg.get("host", ""),
-                    int(cfg.get("port", DEFAULT_PORT)),
-                    cfg.get("ips"),
-                    radios=radios,
-                )
-                self._rebuild_radios_menu()
+            self._save_radio_favorite(name_field.stringValue(), url_field.stringValue())
 
     def on_delete_radio(self, url: str) -> None:
         cfg = load_config()
@@ -1684,15 +1966,22 @@ class HegelMenuApp(rumps.App):
     def _refresh_ui(self, _sender: rumps.Timer | None) -> None:
         self._consume_discovery_result()
         self._consume_radio_result()
+        self._consume_radio_search()
         with self._discovery_lock:
             discovering = self._discovering
+        with self._radio_lock:
+            searching_radio = self._radio_searching
         state = self.bridge.snapshot()
         host = state["host"]
         new_slider_val: int | None = None
         new_mute: bool | None = None
         if not host:
             new_title = " --"
-            new_status = self._tr("discovering") if discovering else self._tr("no_ip")
+            new_status = (
+                self._tr("discovering")
+                if discovering
+                else (self._tr("searching_radio") if searching_radio else self._tr("no_ip"))
+            )
             new_vol_label = self._tr("volume_unknown")
         elif state["connected"]:
             dragging = (time.monotonic() - self._last_slider_ts) <= 1.0 and self._last_slider_val is not None
@@ -1703,7 +1992,13 @@ class HegelMenuApp(rumps.App):
                 self._tr("volume_value", vol=vol) if vol is not None else self._tr("volume_unknown")
             )
             new_status = (
-                self._tr("discovering") if discovering else self._tr("connected", host=host)
+                self._tr("discovering")
+                if discovering
+                else (
+                    self._tr("searching_radio")
+                    if searching_radio
+                    else self._tr("connected", host=host)
+                )
             )
             new_mute = bool(state["mute"])
             if not dragging and vol is not None:
@@ -1715,7 +2010,11 @@ class HegelMenuApp(rumps.App):
             new_status = (
                 self._tr("discovering")
                 if discovering
-                else self._tr("disconnected", host=host) + (f" — {err}" if err else "")
+                else (
+                    self._tr("searching_radio")
+                    if searching_radio
+                    else self._tr("disconnected", host=host) + (f" — {err}" if err else "")
+                )
             )
             new_mute = False
 
